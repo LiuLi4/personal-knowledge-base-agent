@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>个人知识库agent</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script defer src="/lucide.js"></script>
+    <script type="module" src="/app.mjs"></script>
+  </head>
+  <body>
+    <header id="top">
+      <div class="brand">
+        <img src="/mark.svg" width="36" height="36" alt="" /><span>个人知识库<b>agent</b></span>
+      </div>
+      <nav id="nav" aria-label="工作区">
+        <button data-view="resume"><i data-lucide="panels-top-left"></i>简历工作台</button>
+        <button data-view="library"><i data-lucide="library-big"></i>知识库</button>
+        <button data-view="jobs"><i data-lucide="briefcase-business"></i>岗位探索</button>
+        <button data-view="ip"><i data-lucide="at-sign"></i>个人 IP</button>
+        <button data-view="sync"><i data-lucide="folder-sync"></i>资料同步</button>
+      </nav>
+      <div id="private"><i data-lucide="shield-check"></i><span>本机私有</span></div>
+      <button class="icon" data-action="help" aria-label="使用说明" title="使用说明">
+        <i data-lucide="circle-help"></i>
+      </button>
+    </header>
+    <main id="main"><div class="splash">正在加载本机知识库…</div></main>
+    <dialog id="dialog"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>

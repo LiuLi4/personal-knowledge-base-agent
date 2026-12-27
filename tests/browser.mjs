@@ -1,0 +1,179 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs/promises';
+import { hash, context, exists } from '../lib/base.mjs';
+import { createApp } from '../lib/server.mjs';
+import { demo } from '../examples/demo.mjs';
+import { openBrowser, renderPDF, workspace } from '../lib/resume.mjs';
+import { extract } from '../lib/knowledge.mjs';
+
+process.umask(0o077);
+const root = await fs.mkdtemp(path.join(os.homedir(), 'pkb-browser-'));
+const ctx = await context(path.join(root, 'data'));
+const errors = [];
+let app, browser;
+try {
+  await demo(ctx);
+  app = await createApp(ctx, { port: 0, timers: false });
+  browser = await openBrowser();
+  const p = await browser.newPage({ viewport: { width: 1440, height: 950 }, locale: 'zh-CN' });
+  p.setDefaultTimeout(17000);
+  const act = (name, scope = p) =>
+    scope
+      .locator('[data-action="' + name + '"]')
+      .first()
+      .click();
+  const view = async (name) => {
+    await p.locator('[data-view=' + name + ']').click();
+    await p.locator('[data-view=' + name + '][aria-current=page]').waitFor();
+  };
+  const has = (sel) => p.locator(sel).first().waitFor();
+  const ready = async () => {
+    await has('.paper canvas');
+    await has('[data-action=download]:enabled');
+  };
+  p.on('pageerror', (e) => errors.push(e.message));
+  p.on('request', (r) => {
+    if (!r.url().startsWith(app.origin + '/') && !r.url().startsWith('blob:')) errors.push('非本机请求');
+  });
+  let bytes;
+  p.on('response', async (r) => {
+    if (r.url().endsWith('/api/pdf') && r.ok()) bytes = await r.body();
+  });
+  await p.goto(app.url);
+  await ready();
+  const capture = async (file) => {
+    if (process.env.PKB_DEMO_SCREENSHOTS !== '1') return;
+    await p.locator('#toast').waitFor({ state: 'hidden' });
+    await p.screenshot({ path: path.join('docs', file + '.png') });
+  };
+  await capture('studio');
+  console.log('✓ 真实 PDF 已加载');
+  const [download] = await Promise.all([p.waitForEvent('download'), act('download')]);
+  const saved = await fs.readFile(await download.path());
+  assert.equal(hash(bytes), hash(saved));
+  assert((await extract('resume.pdf', saved)).text.includes('林知远'));
+  const original = hash(bytes);
+  await p.locator('input[data-card]').last().uncheck();
+  await ready();
+  assert.notEqual(hash(bytes), original);
+  assert.equal(await p.locator('input[data-card]:checked').count(), 6);
+  await act('edit-card');
+  await p.fill('#card-points', '新编辑内容，测试本机预览。');
+  await act('save-card');
+  await ready();
+  assert((await extract('resume.pdf', bytes)).text.includes('新编辑内容'));
+  await act('style');
+  await p.selectOption('#layout', 'classic');
+  await p.selectOption('#accent', 'blue');
+  await act('save-style');
+  await ready();
+  await p.reload();
+  await ready();
+  assert.equal(await p.locator('input[data-card]:checked').count(), 6);
+  console.log('✓ 下载与预览字节一致，改写、样式、选择和重启读取正常');
+  await view('library');
+  await has('.note-list article');
+  await act('import');
+  await p.setInputFiles('#doc-file', {
+    name: '本地项目.md',
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('独立开发虚构图书检索模块。完成离线阅读功能。'),
+  });
+  await p.waitForFunction(() => document.querySelector('#raw').value.includes('图书检索'));
+  await act('ai-import');
+  await has('#ai-text');
+  await act('ai-go');
+  await has('.form-error:not(:empty)');
+  await act('ai-back');
+  await p.selectOption('#imp-section', '项目经历');
+  await act('store');
+  await p.locator('dialog').waitFor({ state: 'hidden' });
+  await p.fill('#keyword', '本地项目');
+  await has('.note-list article');
+  assert.equal(await p.locator('.note-list article').count(), 1);
+  await act('note');
+  await has('.doc-body');
+  await act('close');
+  console.log('✓ 文件提取、Codex 未确认拦截、Markdown 写入与检索');
+  await view('jobs');
+  await has('.job');
+  await capture('jobs');
+  await act('add-jobs');
+  await p.fill(
+    '#job-text',
+    '后端工程师 | 小树工作室 | 深圳 | 3年以上 | 本科\n负责 Java 实现的多智能体知识检索系统和服务部署。',
+  );
+  await act('job-import');
+  await p.locator('dialog').waitFor({ state: 'hidden' });
+  await p.fill('#job-q', '小树工作室');
+  await has('.job');
+  assert.equal(await p.locator('.job').count(), 1);
+  await act('proof');
+  await has('.dialog-body');
+  await act('close');
+  await view('sync');
+  await has('#files');
+  await act('settings');
+  const docs = path.join(root, 'notes');
+  await fs.mkdir(docs);
+  await fs.writeFile(path.join(docs, '试验.md'), '完成社区阅读服务');
+  await p.fill('#roots', docs);
+  await p.check('#auto-scan');
+  await act('settings-save');
+  await p.locator('dialog').waitFor({ state: 'hidden' });
+  await act('sync');
+  await has('.file-row');
+  await act('read-file');
+  await act('extract');
+  await has('#imp-title');
+  assert.equal(await p.inputValue('#raw'), '完成社区阅读服务');
+  await act('close');
+  console.log('✓ 岗位导入、关键词筛选、范围设置和选取后才读取正文');
+  await view('library');
+  await act('import');
+  await p.fill(
+    '#raw',
+    '示例使用者\n工作经历\n云朵图书社 | 后端研发 2021.04 - 2023.02\n开发图书检索服务\n教育背景\n星云大学\n计算机科学专业',
+  );
+  await act('split');
+  await has('#take-1');
+  await p.uncheck('#take-1');
+  await p.check('#split-include');
+  await act('split-store');
+  await ready();
+  assert.equal(await p.locator('input[data-card]:checked').count(), 7);
+  assert((await extract('resume.pdf', bytes)).text.includes('云朵图书社'));
+  assert(!(await extract('resume.pdf', bytes)).text.includes('星云大学'));
+  console.log('✓ 整份简历分段核对、只保存已选片段、自动更新 PDF');
+  await p.setViewportSize({ width: 390, height: 820 });
+  for (const name of ['ip', 'jobs', 'library', 'sync', 'resume']) {
+    await view(name);
+    assert(
+      await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      name + ' 横向溢出',
+    );
+    assert(
+      await p.evaluate(() => document.querySelector('nav').scrollWidth <= innerWidth),
+      '移动导航溢出',
+    );
+  }
+  await act('mobile');
+  await ready();
+  assert.equal(await p.locator('.paper').count(), 1);
+  const w = await workspace(ctx);
+  w.cards[0].points = Array(6).fill('分页测试，保留原始信息。'.repeat(28));
+  const large = await renderPDF(w, browser);
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(large.buffer), isEvalSupported: false })
+    .promise;
+  assert(doc.numPages >= 2);
+  await doc.destroy();
+  assert.deepEqual(errors, []);
+  console.log('✓ 五页手机布局、长简历分页、无外部资源请求');
+} finally {
+  await browser?.close();
+  await app?.close();
+  await fs.rm(root, { force: true, recursive: true });
+}
