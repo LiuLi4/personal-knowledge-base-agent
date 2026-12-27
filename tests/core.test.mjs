@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { organize } from '../lib/organize.mjs';
 import { versions, changeVersion } from '../lib/resume.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -423,4 +424,33 @@ test('缺失的职位正文与失效的岗位不会进入优先列表', () => {
   const profile = { years: 3, degree: '硕士', cities: '不限城市' };
   assert.equal(matchJobs([jd], profile, [card])[0].group, '信息待核');
   assert.equal(matchJobs([{ ...jd, validThrough: '2000-01-01' }], profile, [card])[0].group, '不在范围');
+});
+
+test('空库到导览、画像与来源清单，保持相对链接、引用边界与手写版本', async (t) => {
+  const { ctx } = await temp(t);
+  const first = await organize(ctx);
+  assert.equal(first.count, 0);
+  assert.equal((await library(ctx)).notes.length, 3);
+  await addNote(ctx, { title: '项目（社区）', text: '构建社区查询能力', card });
+  await addNote(ctx, { title: '待核课堂', text: '这个内容没有入选。' });
+  const w = await workspace(ctx);
+  w.profile.email = 'demo@example.org';
+  w.cards[0].selected = true;
+  await saveWorkspace(ctx, w);
+  const result = await organize(ctx);
+  assert.equal(result.count, 2);
+  assert.equal(result.selected, 1);
+  const next = await organize(ctx);
+  assert(Object.values(next.results).every((x) => x === 'unchanged'));
+  const dest = path.join(ctx.vault, '01 个人画像', '求职画像草稿.md');
+  const text = await fs.readFile(dest, 'utf8');
+  assert(!text.includes('待核课堂'));
+  assert(!text.includes('@'));
+  assert(text.includes('Python'));
+  const link = text.match(/\[青柠索引\]\(([^)]+)\)/)[1];
+  assert((await fs.stat(path.resolve(path.dirname(dest), decodeURIComponent(link)))).isFile());
+  await fs.writeFile(dest, '人工维护的画像');
+  assert.equal((await organize(ctx)).results.profile, 'conflict');
+  assert.equal(await fs.readFile(dest, 'utf8'), '人工维护的画像');
+  assert.equal((await organize(ctx)).count, 2);
 });

@@ -24,6 +24,7 @@ import { workspace, renderPDF, openBrowser } from './lib/resume.mjs';
 import { createApp, saveJobs } from './lib/server.mjs';
 import { parseJobs, crawl, matchJobs } from './lib/jobs.mjs';
 import { publicRepos, saveRepos } from './lib/github.mjs';
+import { organize } from './lib/organize.mjs';
 import { demo } from './examples/demo.mjs';
 
 process.umask(0o077);
@@ -40,6 +41,7 @@ const help = `个人知识库agent · 本地工作台
   node cli.mjs gitlab-off              移除 GitLab 来源配置
   node cli.mjs jobs <网址或本机文件>   抓取一页公开职位或导入 CSV/JSON/文本/HTML
   node cli.mjs export [新文件.pdf]     导出当前选材，不覆盖现有文件
+  node cli.mjs organize                在私有库生成导览、求职画像草稿和来源清单
   node cli.mjs doctor                  检查依赖和连接状态
   通用选项 --home <独占私有目录>  --port <端口>  --no-open  --interval <5–1440 分钟>`;
 function open(url) {
@@ -91,6 +93,11 @@ async function main() {
     ctx.cfg.intervalMinutes = interval(v.interval || ctx.cfg.intervalMinutes || 60);
     await ctx.save('settings', ctx.cfg);
     return console.log('本机知识库已连接到', ctx.cfg.vault || ctx.vault);
+  }
+  if (cmd === 'organize') {
+    const result = await locked(ctx, () => organize(ctx));
+    console.log('本地 Markdown 汇总已处理', result);
+    return;
   }
   if (cmd === 'doctor') {
     const info = await codexStatus();

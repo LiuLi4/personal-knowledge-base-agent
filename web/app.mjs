@@ -405,7 +405,7 @@ function shelf(ip = false) {
       ),
   );
   const folders = [...new Set(list.map((n) => n.folder))];
-  main.innerHTML = `<div class="page">${titlebar(ip ? '个人 IP' : '知识库', ip ? '把个人定位、账号分工、代表作与选题放在一起。' : '从本地 Markdown 读取 · ' + state.vault, (ip ? btn('github', 'GitHub 盘点', 'github', 'outline') : '') + btn('refresh', '重新读取', 'refresh-cw', 'outline') + btn('import', ip ? '记录作品' : '添加材料', 'plus', 'primary', ip ? '自媒体账号 / 作品' : ''))}
+  main.innerHTML = `<div class="page">${titlebar(ip ? '个人 IP' : '知识库', ip ? '把个人定位、账号分工、代表作与选题放在一起。' : '从本地 Markdown 读取 · ' + state.vault, (ip ? btn('github', 'GitHub 盘点', 'github', 'outline') : state.canOrganize ? btn('organize', '生成导览', 'book-open', 'outline') : '') + btn('refresh', '重新读取', 'refresh-cw', 'outline') + btn('import', ip ? '记录作品' : '添加材料', 'plus', 'primary', ip ? '自媒体账号 / 作品' : ''))}
   ${ip ? `<section class="panel" style="margin-bottom:20px"><div class="between wrap"><div class="grow"><div class="tiny">个人介绍 · 内部草稿</div><h2>${esc(state.profile.name || '个人品牌')}　${esc(state.profile.role)}</h2><p class="copy mt">${esc(state.cards.find((c) => c.section === '个人简介' && !c.stale)?.points?.[0] || '先保存一个代表作和自己的贡献。')}</p></div>${btn('ip-draft', '撰写账号简介', 'sparkles', 'ghost')}</div></section>` : ''}
   <div class="layout"><aside class="panel side"><h3>笔记目录</h3>${['', ...folders].map((folder) => `<button data-action="folder" data-id="${esc(folder)}" class="${folder === step.folder ? 'selected' : ''}">${ic(folder ? 'folder' : 'layers-3')}${esc(folder || '全部笔记')}<small>${folder ? list.filter((x) => x.folder === folder).length : list.length}</small></button>`).join('')}</aside>
   <div><div class="filter">${search('keyword', '搜索标题、摘要和笔记编号', step.keyword)}${btn('open-vault', 'Obsidian 打开', 'external-link', 'outline compact')}</div>
@@ -422,6 +422,7 @@ function shelf(ip = false) {
     if (ip)
       rows.sort(
         (a, b) =>
+          Number(b.code === 'BRAND') - Number(a.code === 'BRAND') ||
           Number(b.code === 'IP4') - Number(a.code === 'IP4') ||
           Number(b.code === 'ACCOUNTS') - Number(a.code === 'ACCOUNTS'),
       );
@@ -452,7 +453,7 @@ function shelf(ip = false) {
 async function openNote(id) {
   const n = await api('note', { id });
   pendingNote = n;
-  const can = !/^(90 |91 |93 |99 )/.test(n.rel);
+  const can = !/^(90 |91 |93 |99 )/.test(n.rel) && !['PKB-PROFILE', 'PKB-INDEX'].includes(n.code);
   modal(
     n.title,
     `<p class="tiny">${esc(n.rel)} · 仅本人回顾</p><div class="doc-body">${esc(n.text)}</div>` +
@@ -959,8 +960,30 @@ async function action(name, id) {
     }
     case 'note':
       return openNote(id);
+    case 'organize':
+      return modal(
+        '生成知识库导览',
+        `<p class="hint">将本地的 ${state.notes.length} 篇笔记分类索引，并从 ${count()} 条已勾选材料整理求职画像。仅处理本机已有笔记，不调用模型，不读取候选文件。</p><p class="copy">生成「00 首页 / 知识库导览」「01 个人画像 / 求职画像草稿」「90 资料核对 / 来源与待核材料」三篇 Markdown。已手写的同名文件会保留，更新内容另存建议。</p>`,
+        ack('organize-save', '在本机生成'),
+      );
+    case 'organize-save': {
+      const r = await api('organize');
+      dialog.close();
+      step.keyword = '';
+      step.folder = '';
+      await refresh(false);
+      const conflicts = Object.values(r.results).filter((x) => x === 'conflict').length;
+      return toast(
+        conflicts
+          ? '保留 ' + conflicts + ' 处手改，请查看更新建议'
+          : '已汇总 ' + r.count + ' 篇来源，选用 ' + r.selected + ' 条素材',
+      );
+    }
     case 'open-vault': {
-      const note = state.notes.find((n) => n.code === 'HOME') || state.notes[0];
+      const note =
+        state.notes.find((n) => n.code === 'HOME') ||
+        state.notes.find((n) => n.code === 'PKB-INDEX') ||
+        state.notes[0];
       if (!note) throw Error('请先添加笔记');
       const r = await api('note', { id: note.id });
       location.href = r.uri;

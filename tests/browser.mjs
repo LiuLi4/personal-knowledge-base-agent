@@ -166,6 +166,17 @@ try {
   assert((await extract('resume.pdf', bytes)).text.includes('云朵图书社'));
   assert(!(await extract('resume.pdf', bytes)).text.includes('星云大学'));
   console.log('✓ 整份简历分段核对、只保存已选片段、自动更新 PDF');
+  await view('library');
+  await act('organize');
+  await act('organize-save');
+  await p.locator('dialog').waitFor({ state: 'hidden' });
+  await p.locator('.note-list h3').filter({ hasText: '知识库导览' }).first().waitFor();
+  assert(
+    (await fs.readFile(path.join(ctx.vault, '01 个人画像', '求职画像草稿.md'), 'utf8')).includes(
+      '云朵图书社',
+    ),
+  );
+  console.log('✓ 导览与求职画像使用同一组选材');
   await p.setViewportSize({ width: 390, height: 820 });
   for (const name of ['ip', 'jobs', 'library', 'sync', 'resume']) {
     await view(name);
