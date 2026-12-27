@@ -158,7 +158,7 @@ function studio() {
   <section class="materials">
   <div class="toolbar"><h2>知识库选材</h2><span id="counter"></span><div class="grow"></div>${btn('import', '添加材料', 'plus', 'outline compact')}${btn('mobile', '预览', 'file-text', 'mobile-only ghost compact')}</div>
   <div class="source-scroll">
-  <div class="identity row"><div class="avatar">${esc(p.name?.[0] || '我')}</div><div class="grow"><h3>${esc(p.name || '填写姓名')}</h3><p>${esc(p.role || '设置求职方向与基本信息')}</p></div>${iconBtn('profile', 'square-pen', '编辑基本信息')}</div>
+  <div class="identity row"><div class="avatar">${esc(p.name?.[0] || '我')}</div><div class="grow"><h3>${esc(p.name || '填写姓名')}</h3><p>${esc(p.role || '设置求职方向与基本信息')}</p></div>${btn('versions', '版本', 'layers', 'outline compact')}${iconBtn('profile', 'square-pen', '编辑基本信息')}</div>
   <div class="subbar">${search('findMaterial', '搜索经历、项目、技能', step.q)}${check('仅看已选', 'chosen', step.active)}</div>
   <div id="materials"></div>
   </div></section>
@@ -345,6 +345,26 @@ function openProfile() {
     <div class="full">${check('在 PDF 上显示电话、邮箱和作品集', 'show-contact', p.showContact)}</div>
   </div><p class="hint">这些信息保存在本机私有目录，不会作为岗位检索参数发送。年限和学历只参与本地筛选。</p>`,
     ack('save-profile', '保存信息'),
+  );
+}
+let versionList;
+async function openVersions() {
+  await saveSerial;
+  if (dirty) throw Error('请先解决保存冲突');
+  versionList = await api('versions');
+  const render = (v) => `<section class="split-entry">
+    <div class="between wrap"><div class="grow"><h3>${esc(v.name)}</h3>
+    <p class="tiny">${esc(v.role || '未指定方向')} · ${v.count} 项 · ${new Date(v.at).toLocaleDateString('zh-CN')}</p></div>
+    <div class="row">${v === versionList.previous ? '' : iconBtn('version-confirm', 'trash-2', '移除这个已存版本', v.id)}
+    ${btn('version-use', v === versionList.previous ? '恢复' : '使用', 'arrow-up-right', 'outline compact', v.id)}</div></div>
+    ${v.changed ? '<p class="hint warn">' + v.changed + ' 篇来源已删除或改动，切换时跳过，需重新核对。</p>' : ''}</section>`;
+  return modal(
+    '简历版本',
+    field('把当前选材保存为', 'version-name', '', '如“智能应用 · 平台开发”') +
+      '<p class="hint">保存勾选项、顺序、简历文案、方向和样式。联系方式、显示开关及求职筛选条件沿用当前设置。可还原最近一次切换前的选材。</p>' +
+      versionList.items.map(render).join('') +
+      (versionList.previous ? render(versionList.previous) : ''),
+    ack('version-save', '保存当前版本', 'archive'),
   );
 }
 function editCard(c) {
@@ -797,6 +817,39 @@ async function action(name, id) {
     case 'mobile':
       $('.studio').classList.toggle('pdf-mobile');
       return renderDocument();
+    case 'versions':
+      return openVersions();
+    case 'version-save': {
+      await api('version', { op: 'save', name: value('version-name'), revision: state.revision });
+      await openVersions();
+      return toast('当前选材已保存');
+    }
+    case 'version-use': {
+      downloadState(true);
+      let r;
+      try {
+        r = await api('version', { op: 'use', id, revision: state.revision });
+      } catch (e) {
+        downloadState(!pdfData || dirty);
+        throw e;
+      }
+      dialog.close();
+      step.q = '';
+      step.active = false;
+      await refresh(false);
+      return toast(r.skipped ? '已跳过 ' + r.skipped + ' 条变动来源，请复核' : '已切换简历版本');
+    }
+    case 'version-confirm': {
+      const item = versionList.items.find((x) => x.id === id);
+      return modal(
+        '移除已存版本',
+        `<p>移除“${esc(item.name)}”的选材记录？当前简历、Markdown 及已下载的文件将保留。</p>`,
+        btn('versions', '返回') + btn('version-remove', '确认移除', 'trash', 'primary', id),
+      );
+    }
+    case 'version-remove':
+      await api('version', { op: 'remove', id, revision: state.revision });
+      return openVersions();
     case 'profile':
       return openProfile();
     case 'save-profile':
@@ -804,7 +857,6 @@ async function action(name, id) {
         name: value('name'),
         role: value('role'),
         city: value('city'),
-        sites: '',
         cities: value('cities'),
         years: value('years'),
         degree: value('degree'),

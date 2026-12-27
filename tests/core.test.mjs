@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { versions, changeVersion } from '../lib/resume.mjs';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs/promises';
@@ -372,4 +373,54 @@ test('只记录公开 GitHub 仓库，分页保留 Fork，不自动生成个人�
     () => publicRepos('sample', async () => new Response('', { status: 403 })),
     /限流/,
   );
+});
+
+test('多方向简历能切换和恢复，跳过过时证据，联系方式沿用当前设置', async (t) => {
+  const { ctx } = await temp(t);
+  for (const title of ['版本一', '版本二'])
+    await addNote(ctx, { title, text: title + '的贡献', card: { ...card, title } });
+  const w = await workspace(ctx);
+  w.cards.forEach((c) => (c.selected = true));
+  w.profile.email = 'owner@example.org';
+  w.profile.role = '数据应用';
+  const original = await saveWorkspace(ctx, w);
+  const first = await changeVersion(ctx, 'save', { name: '首次', revision: original.revision });
+  await assert.rejects(
+    () => changeVersion(ctx, 'save', { name: '首次', revision: original.revision }),
+    /使用/,
+  );
+  assert(!JSON.stringify(await ctx.load('versions')).includes('@'));
+  original.profile.role = '前端';
+  original.profile.email = 'next@example.org';
+  original.cards.forEach((c) => (c.selected = false));
+  const updated = await saveWorkspace(ctx, original);
+  const note = (await library(ctx)).notes[0];
+  await attachCard(ctx, note, { ...card, title: '更新了的事实' });
+  assert.equal((await versions(ctx)).items[0].changed, 1);
+  const result = await changeVersion(ctx, 'use', { id: first.id, revision: updated.revision });
+  assert.equal(result.skipped, 1);
+  const after = await workspace(ctx);
+  assert.equal(after.profile.role, '数据应用');
+  assert.equal(after.profile.email, 'next@example.org');
+  assert.equal(after.cards.filter((c) => c.selected).length, 1);
+  await changeVersion(ctx, 'use', { id: (await versions(ctx)).previous.id, revision: after.revision });
+  const final = await workspace(ctx);
+  assert.equal(final.profile.role, '前端');
+  assert(!final.cards.some((c) => c.selected));
+  await changeVersion(ctx, 'remove', { id: first.id, revision: final.revision });
+  assert.equal((await versions(ctx)).items.length, 0);
+});
+
+test('缺失的职位正文与失效的岗位不会进入优先列表', () => {
+  const jd = normalizeJob({
+    title: '工程师',
+    company: '云朵科技',
+    description: '使用 Python 开发知识检索智能体',
+    years: '3–5年',
+    degree: '本科',
+    待核原因: '仅有列表摘要',
+  });
+  const profile = { years: 3, degree: '硕士', cities: '不限城市' };
+  assert.equal(matchJobs([jd], profile, [card])[0].group, '信息待核');
+  assert.equal(matchJobs([{ ...jd, validThrough: '2000-01-01' }], profile, [card])[0].group, '不在范围');
 });

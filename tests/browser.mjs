@@ -60,10 +60,13 @@ try {
   assert.notEqual(hash(bytes), original);
   assert.equal(await p.locator('input[data-card]:checked').count(), 6);
   await act('edit-card');
-  await p.fill('#card-points', '新编辑内容，测试本机预览。');
+  await p.fill('#card-points', '新编辑内容，测试本机预览。擅长查询门店与车辆的路线。');
   await act('save-card');
   await ready();
-  assert((await extract('resume.pdf', bytes)).text.includes('新编辑内容'));
+  const edited = (await extract('resume.pdf', bytes)).text.replace(/\s+/g, '');
+  assert(edited.includes('新编辑内容'));
+  if (process.platform === 'darwin')
+    assert(edited.includes('擅长查询门店与车辆的路线'), '中文需要能正常搜索和复制');
   await act('style');
   await p.selectOption('#layout', 'classic');
   await p.selectOption('#accent', 'blue');
@@ -73,6 +76,22 @@ try {
   await ready();
   assert.equal(await p.locator('input[data-card]:checked').count(), 6);
   console.log('✓ 下载与预览字节一致，改写、样式、选择和重启读取正常');
+  await act('versions');
+  await p.fill('#version-name', '内容运营版');
+  await act('version-save');
+  await has('[data-action=version-use]');
+  await act('close');
+  await p.locator('input[data-card]').last().check();
+  await ready();
+  assert.equal(await p.locator('input[data-card]:checked').count(), 7);
+  await act('versions');
+  await Promise.all([
+    p.waitForResponse((r) => r.url().endsWith('/api/pdf') && r.ok()),
+    act('version-use'),
+  ]);
+  await ready();
+  assert.equal(await p.locator('input[data-card]:checked').count(), 6);
+  console.log('✓ 简历版本恢复选材，中文文案能搜索和复制');
   await view('library');
   await has('.note-list article');
   await act('import');
