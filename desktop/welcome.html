@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>个人知识库agent</title>
+    <link href="welcome.css" rel="stylesheet" />
+    <script defer src="../node_modules/lucide/dist/umd/lucide.min.js"></script>
+    <script type="module" src="welcome.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <section class="cover" aria-label="个人知识库agent">
+        <div class="brand">
+          <img alt="" src="../web/mark.svg" width="37" height="37" />个人知识库<span>agent</span>
+        </div>
+        <svg class="art" viewBox="0 0 430 326" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="back" x1=".18" y1=".1" x2=".85" y2=".9">
+              <stop stop-color="#5aa58a" />
+              <stop offset="1" stop-color="#126653" />
+            </linearGradient>
+            <linearGradient id="front" x1=".7" y1="0" x2=".15" y2=".95">
+              <stop stop-color="#329377" />
+              <stop offset="1" stop-color="#0b5d4a" />
+            </linearGradient>
+            <linearGradient id="paper" x2="0" y2="1">
+              <stop stop-color="white" />
+              <stop offset="1" stop-color="#f7f9ee" />
+            </linearGradient>
+            <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="1" fill="#67a98c" opacity=".26" />
+            </pattern>
+            <filter id="fade" x="-0.3" y="-0.9" width="1.6" height="3">
+              <feGaussianBlur stdDeviation="9" />
+            </filter>
+          </defs>
+          <rect x="56" y="20" width="312" height="274" rx="70" fill="url(#dots)" />
+          <ellipse cx="206" cy="287" rx="138" ry="12" fill="#347963" opacity=".19" filter="url(#fade)" />
+          <path
+            d="M52 191C1 98 410 36 406 165c-2 56-110 106-199 112-53 4-119-5-152-20"
+            stroke="#88bda6"
+            stroke-dasharray="4 6"
+            stroke-width="1.5"
+          />
+          <g transform="rotate(-5 222 177)">
+            <path
+              d="M79 119q0-15 15-15h62q9 0 14 6l12 12q5 5 14 5h120q15 0 15 15v119q0 15-15 15H94q-15 0-15-15Z"
+              fill="url(#back)"
+            />
+            <g transform="rotate(-10 197 166)">
+              <rect x="125" y="68" width="155" height="168" rx="9" fill="#bce59d" stroke="#8db973" />
+              <rect x="141" y="84" width="34" height="5" rx="2.5" fill="#609d72" />
+              <path d="M141 102h75m-75 12h90" stroke="#89bd79" stroke-width="4" stroke-linecap="round" />
+            </g>
+            <g transform="rotate(13 226 153)">
+              <rect x="163" y="49" width="150" height="174" rx="11" fill="#114638" opacity=".09" />
+              <rect
+                x="169"
+                y="44"
+                width="150"
+                height="174"
+                rx="10"
+                fill="url(#paper)"
+                stroke="#c5dad0"
+              />
+              <circle cx="199" cy="74" r="13" fill="#d8eee0" />
+              <path
+                d="M194 81q5-8 10 0m-5-8v-3"
+                stroke="#4c9682"
+                stroke-width="5"
+                stroke-linecap="round"
+              />
+              <path d="M224 69h43" stroke="#2f7a68" stroke-width="5" stroke-linecap="round" />
+              <path
+                d="M224 80h65M188 104h111m-111 12h74m-74 12h90"
+                stroke="#c0d9cd"
+                stroke-width="4"
+                stroke-linecap="round"
+              />
+            </g>
+            <path
+              d="M80 254l18-87q2-11 15-11h233q15 0 12 15l-17 89q-3 16-19 16H97q-21 0-17-22"
+              fill="url(#front)"
+              stroke="#177a61"
+              stroke-width="1.1"
+            />
+            <path d="M100 165q3-8 14-8h231" stroke="#8bc5ad" stroke-width="2" stroke-linecap="round" />
+            <path d="M214 196q2 18 19 20-18 3-22 20-1-17-18-20 17-3 21-20Z" fill="#d5f7b8" />
+            <path d="M234 187q0 8 9 9-9 1-10 10-1-9-9-10 9-1 10-9" fill="#b2e990" />
+          </g>
+          <path d="M98 41q1 14 15 15-14 1-15 15-1-14-15-15 14-1 15-15" fill="#57997d" />
+          <circle cx="345" cy="77" r="5" fill="#afcd6c" />
+          <circle cx="43" cy="201" r="3" fill="#56aa8a" />
+        </svg>
+        <div class="tagline">
+          <strong>记录经历，整理作品</strong>
+          <p>把学习、工作和个人项目存成 Markdown，<br />按不同的机会组合成简历与个人介绍。</p>
+        </div>
+      </section>
+      <section class="choose">
+        <div class="content">
+          <div class="privacy"><i data-lucide="shield-check"></i>文件保存在本机</div>
+          <h1>选择知识库</h1>
+          <p class="sub">每个库独立保存笔记、简历版本和同步设置。</p>
+          <div id="recent" hidden>
+            <h2>最近打开</h2>
+            <div id="items"></div>
+          </div>
+          <button class="primary" data-op="open">
+            <i data-lucide="folder-open"></i>打开已有库<span>Markdown / Obsidian</span
+            ><i data-lucide="chevron-right"></i>
+          </button>
+          <button data-op="new">
+            <i data-lucide="folder-plus"></i>新建本地库<i data-lucide="chevron-right"></i>
+          </button>
+          <button data-op="demo" class="demo">
+            <i data-lucide="play-circle"></i>体验示例库<span>仅含虚构材料</span
+            ><i data-lucide="chevron-right"></i>
+          </button>
+          <button data-op="restore" class="restore"><i data-lucide="import"></i>从另一台电脑迁入</button>
+          <output id="notice" role="status"></output>
+        </div>
+        <footer id="version"></footer>
+      </section>
+    </main>
+    <dialog>
+      <form id="form">
+        <h2>新建本地库</h2>
+        <label for="name">文件夹名称</label>
+        <input id="name" value="个人知识库" maxlength="64" required autocomplete="off" autofocus />
+        <p>下一步选择保存位置。已有文件夹会保留。</p>
+        <div class="row">
+          <button type="button" id="cancel">取消</button
+          ><button type="submit" class="primary">选择位置…</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

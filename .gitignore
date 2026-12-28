@@ -32,3 +32,16 @@ activity.json
 *.pptx
 *.xlsx
 .envrc
+
+# Local desktop builds and private output
+.desktop-build/
+*.app/
+*.dmg
+*.exe
+*.asar
+*.blockmap
+*.7z
+*.pfx
+*.p12
+
+*.pkb

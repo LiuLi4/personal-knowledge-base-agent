@@ -1,5 +1,8 @@
 import * as pdfjs from '/pdf.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.mjs';
+const desktop = window.pkbDesktop;
+let nativeInfo,
+  dialogChanged = false;
 const $ = (sel) => document.querySelector(sel);
 const main = $('#main'),
   dialog = $('#dialog');
@@ -119,6 +122,7 @@ async function api(action, body = {}, pdf = false) {
   return pdf ? r : r.json();
 }
 function modal(title, body, actions = '') {
+  dialogChanged = false;
   dialog.innerHTML = `<div class="dialog-head"><h2>${esc(title)}</h2>${iconBtn('close', 'x', '关闭')}</div><div class="dialog-body stack">${body}</div><div class="dialog-footer"><span class="form-error" role="alert"></span>${actions || btn('close', '完成', '', 'primary')}</div>`;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -167,7 +171,7 @@ function studio() {
     <div class="pdfstatus" id="pdfstatus"></div><span class="sep"></span>
     ${iconBtn('out', 'minus', '缩小')}<span class="zoom" id="zoom"></span>${iconBtn('in', 'plus', '放大')}
     <span class="fit">${iconBtn('fit', 'scan', '适应宽度')}</span><span class="sep"></span>${btn('style', '样式', 'sliders-horizontal', 'outline compact')}
-    ${btn('download', '下载 PDF', 'download', 'primary')}
+    ${btn('download', desktop ? '保存 PDF' : '下载 PDF', 'download', 'primary')}
     </div><div class="pdfstage" id="stage"><div class="splash">正在生成本机 PDF…</div></div>
   </section></div>`;
   materials();
@@ -734,7 +738,7 @@ function syncPanel() {
       : '未启用本地 Git',
     state.gitlabEnabled ? 'GitLab 已配置' : 'GitLab 未配置',
   ];
-  main.innerHTML = `<div class="page">${titlebar('资料同步', '上次执行 ' + fmt(log?.at) + '　·　' + sources.join('　·　'), btn('settings', '来源设置', 'settings-2') + btn('sync', state.syncing ? '更新中…' : '立即更新', 'refresh-cw', 'primary'))}
+  main.innerHTML = `<div class="page">${titlebar('资料同步', '上次执行 ' + fmt(log?.at) + '　·　' + sources.join('　·　'), (desktop ? btn('gitlab', 'GitLab', 'gitlab') : '') + btn('settings', '来源设置', 'settings-2') + btn('sync', state.syncing ? '更新中…' : '立即更新', 'refresh-cw', 'primary'))}
     ${metrics([
       ['已枚举文件', nfmt(r?.total.enumerated)],
       ['待核材料', nfmt(r?.total.candidates)],
@@ -788,27 +792,108 @@ function settings() {
   modal(
     '盘点与更新设置',
     `<p class="hint">选择有权盘点的目录，每行一个绝对路径。选个人主目录可扩大范围，默认跳过隐藏、云盘、敏感文件和知识库。只写入本地私有索引与动态笔记。</p>
-  ${area('本地目录', 'roots', s.roots.join('\n'), '~/Documents/Projects', 4)}
+  ${desktop ? btn('add-roots', '选择本地文件夹', 'folder-plus', 'outline compact') : ''}
+  ${area('本地目录', 'roots', s.roots.join('\n'), nativeInfo?.platform === 'Windows' ? 'D:\\Projects' : '~/Documents/Projects', 4)}
   ${field('间隔分钟 · 5 至 1440', 'interval', s.interval, '', 'number')}
   ${check('运行期间定期盘点文件变化', 'auto-scan', s.autoScan)}
   ${check('记录所选本地 Git 项目中匹配本人署名的提交', 'capture-git', s.captureGit)}
   ${field('Git 署名邮箱 · 多个用逗号分隔', 'authors', '', s.hasAuthor ? '已配置，留空沿用' : '仅在本机匹配')}
   <details><summary>选择本地 Git 仓库（${s.repoList.length}）</summary><div class="repo-checks mt">${s.repoList.map((x) => check(x.name, 'repo-' + x.id, x.enabled)).join('') || '请先盘点代码目录'}</div></details>
-  <details><summary>连接 GitLab</summary><p class="tiny mt">仅通过终端绑定信任的实例。在启动服务前设置只读令牌环境变量 PKB_GITLAB_TOKEN，按项目 ID 或完整路径指定来源，完成后重启工作台。不要在这里粘贴令牌。</p><pre>node cli.mjs gitlab https://gitlab.example.org team/project
-node cli.mjs sync</pre></details>`,
+  ${
+    desktop
+      ? '<p class="tiny">GitLab 的实例、项目与令牌在资料同步页面的「GitLab」中设置。</p>'
+      : `<details><summary>连接 GitLab</summary><p class="tiny mt">仅通过终端绑定信任的实例。在启动服务前设置只读令牌环境变量 PKB_GITLAB_TOKEN，按项目 ID 或完整路径指定来源，完成后重启工作台。不要在这里粘贴令牌。</p><pre>node cli.mjs gitlab https://gitlab.example.org team/project
+node cli.mjs sync</pre></details>`
+  }`,
     ack('settings-save', '保存设置'),
   );
 }
 
+async function labSettings() {
+  const info = await desktop.info();
+  const cfg = info.gitlab;
+  modal(
+    'GitLab 项目同步',
+    `
+  <p class="hint">${cfg.ready ? '已配置 · ' + { env: '终端环境变量', system: '已使用系统加密', session: '仅本次打开有效' }[cfg.source] : cfg.url ? '请重新提供令牌后再同步。' : '只读取指定项目中与本人匹配的提交和本人创建的合并请求。'}</p>
+  ${field('可信 HTTPS 实例地址', 'lab-url', cfg.url, 'https://gitlab.example.org', 'url')}
+  ${area('项目 ID 或完整路径 · 每行一个', 'lab-projects', cfg.projects.join('\n'), 'team/project', 3)}
+  <label class="field">只读访问令牌 · 建议使用 read_api<input type="password" id="lab-key" autocomplete="off" spellcheck="false" maxlength="2048" placeholder="${cfg.url ? '修改连接时请重新输入' : '不写入 Markdown'}"></label>
+  ${check('使用系统加密在此电脑记住令牌', 'lab-remember', cfg.source === 'system')}
+  <p class="tiny">切换知识库或退出会清除未记住的令牌。同步按「来源设置」中的间隔执行，也可以保存后点「立即更新」。令牌应只授予所需的读取权限。</p>`,
+    (cfg.url ? btn('lab-remove', '断开连接', 'unlink', 'ghost compact') : '') +
+      ack('lab-save', '保存连接', 'check'),
+  );
+}
 async function action(name, id) {
   const c = sourceCard(id);
   switch (name) {
+    case 'gitlab':
+      return labSettings();
+    case 'lab-save':
+    case 'lab-remove': {
+      const result = await desktop.gitlab(
+        name === 'lab-remove'
+          ? { remove: true }
+          : {
+              url: value('lab-url'),
+              projects: value('lab-projects'),
+              token: value('lab-key'),
+              remember: checked('lab-remember'),
+            },
+      );
+      if (!result) return;
+      $('#lab-key').value = '';
+      dialog.close();
+      dialog.replaceChildren();
+      await refresh();
+      return toast(result.url ? '已保存 GitLab 连接，可立即更新验证' : '已移除本库的 GitLab 连接');
+    }
+    case 'transfer': {
+      if (await desktop.transfer()) {
+        dialog.close();
+        toast('已导出迁移文件。在新电脑的选择知识库页面点击「从另一台电脑迁入」。');
+      }
+      return;
+    }
+    case 'desktop':
+      return desktopOptions();
+    case 'show-folder':
+      return desktop.folder();
+    case 'switch-book':
+      await saveSerial;
+      if (dirty) throw Error('请先处理简历保存冲突，再切换知识库。');
+      return desktop.chooser();
+    case 'select-cli': {
+      const status = await desktop.pickCli();
+      if (status) {
+        state.model = status;
+        await desktopOptions();
+      }
+      return;
+    }
+    case 'add-roots': {
+      const folders = await desktop.pickRoots();
+      if (folders.length) {
+        $('#roots').value = [
+          ...new Set([
+            ...value('roots')
+              .split('\n')
+              .map((s) => s.trim())
+              .filter(Boolean),
+            ...folders,
+          ]),
+        ].join('\n');
+        dialogChanged = true;
+      }
+      return;
+    }
     case 'help':
       return modal(
         '个人知识库agent',
         `<p>先添加一份材料，保存为 Markdown。在知识库中打开笔记，提取求职选材，在简历工作台勾选后下载。简历的单独编辑不会改动原文。</p>
     <p>资料同步先盘点本机目录，再按需选择正文。Codex CLI 仅处理你确认的输入，可能使用联网模型。岗位探索可抓取允许访问的公开页面或导入文字。不会自动投递简历或发布作品。</p>
-    <div class="hint">${esc(state?.model?.version || '本地服务')} · 浏览器仅连接本机服务。请勿分享包含临时密钥的链接。</div>`,
+    <div class="hint">${esc(state?.model?.version || '本地服务')} · ${desktop ? '桌面工作台使用本机服务。按快捷键切换工作区或保存 PDF，具体按键见顶部菜单。' : '浏览器仅连接本机服务。请勿分享包含临时密钥的链接。'}</div>`,
       );
     case 'close':
       dialog.close();
@@ -986,6 +1071,7 @@ async function action(name, id) {
         state.notes[0];
       if (!note) throw Error('请先添加笔记');
       const r = await api('note', { id: note.id });
+      if (desktop) return desktop.link(r.uri);
       location.href = r.uri;
       return;
     }
@@ -1278,6 +1364,11 @@ async function action(name, id) {
       return renderDocument();
     case 'download': {
       if (!pdfData || !count() || dirty) return;
+      if (desktop) {
+        const saved = await desktop.savePdf(currentPDF);
+        if (saved) toast('已保存当前预览的 PDF');
+        return;
+      }
       const url = URL.createObjectURL(pdfData);
       const a = document.createElement('a');
       a.href = url;
@@ -1289,6 +1380,12 @@ async function action(name, id) {
   }
 }
 document.addEventListener('click', async (e) => {
+  const link = e.target.closest('a[href]');
+  if (desktop && link) {
+    e.preventDefault();
+    if (e.isTrusted) desktop.link(link.href).catch(fail);
+    return;
+  }
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   const { view, action: name, id } = b.dataset;
@@ -1331,12 +1428,57 @@ document.addEventListener('change', (e) => {
   }
 });
 window.addEventListener('beforeunload', (e) => {
-  if (dirty) {
+  if (dirty || (desktop && dialog.open && dialogChanged)) {
     e.preventDefault();
     e.returnValue = '';
   }
 });
+async function desktopOptions() {
+  const info = (nativeInfo = await desktop.info());
+  modal(
+    '本机设置',
+    `
+  <section class="native-section"><div class="between wrap"><h3>${esc(info.name)}</h3>${badge(info.demo ? '独立示例' : '本地知识库', 'green')}</div>
+  <p class="native-path">${esc(info.dir)}</p><div class="row wrap">
+  ${btn('show-folder', info.platform === 'macOS' ? '在访达中显示' : '在资源管理器中显示', 'folder-open', 'outline compact')}
+  ${btn('switch-book', '切换知识库', 'arrow-left-right', 'ghost compact')}${btn('transfer', '导出迁移文件', 'package-open', 'ghost compact')}</div></section>
+  <section class="native-section"><div class="between wrap"><h3>Codex CLI</h3>${badge(state.model.version, state.model.available ? 'green' : '')}</div>
+  ${info.cli ? '<p class="native-path">' + esc(info.cli) + '</p>' : ''}
+  <p class="quiet mt">选择已安装的原生可执行文件。模型服务可能联网，每次处理前都会显示待发送的文字。</p>
+  <div class="row mt">${btn('select-cli', state.model.available ? '更换 Codex CLI' : '选择 Codex CLI', 'terminal', 'outline compact')}</div></section>
+  <p class="tiny">个人知识库agent　${esc(info.version)} · ${esc(info.platform)} ${esc(info.arch)}　|　退出应用后暂停定期更新</p>`,
+  );
+}
+async function connectDesktop() {
+  const info = (nativeInfo = await desktop.info());
+  document.body.classList.add('desktop');
+  const slot = $('#private');
+  slot.innerHTML = `<button class="library-picker" data-action="desktop" title="本机设置与切换知识库" aria-label="本机设置与切换知识库">${ic(info.demo ? 'flask-conical' : 'folder-lock')}<span>${esc(info.name)}</span>${ic('chevron-down')}</button>`;
+  desktop.onMenu((command) => {
+    if (!state || dialog.open) return;
+    if (command === 'chooser') return action('switch-book').catch(fail);
+    if (command === 'folder') return desktop.folder().catch(fail);
+    if (/^view-[0-4]$/.test(command))
+      return document.querySelectorAll('#nav button')[Number(command.at(-1))].click();
+    if (command === 'download') {
+      const control = $('[data-action="download"]');
+      if (!control || control.disabled) return toast('请先在简历工作台确认 PDF 已生成');
+      return control.click();
+    }
+    if (['help', 'import', 'desktop'].includes(command)) action(command, '').catch(fail);
+  });
+  dialog.addEventListener('input', () => {
+    dialogChanged = true;
+  });
+  dialog.addEventListener('close', () => {
+    const el = $('#lab-key');
+    if (el) el.value = '';
+  });
+}
 icons();
-refresh().catch((e) => {
+(async () => {
+  if (desktop) await connectDesktop();
+  await refresh();
+})().catch((e) => {
   main.innerHTML = empty('个人知识库agent', e.message);
 });

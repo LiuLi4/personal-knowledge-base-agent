@@ -1241,3 +1241,83 @@ dialog:focus {
 .split-entry select {
   max-width: 50%;
 }
+
+.desktop {
+  -webkit-font-smoothing: antialiased;
+}
+.desktop #top,
+.desktop .toolbar {
+  user-select: none;
+}
+#private .library-picker {
+  color: var(--accent);
+  background: #eff7f3;
+  border: 1px solid #d9ece2;
+  font-size: 13px;
+  gap: 7px;
+  padding: 8px 11px;
+}
+#private .library-picker:hover {
+  background: #e0f0e8;
+}
+.library-picker span {
+  max-width: 135px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-picker svg:last-child {
+  width: 14px;
+}
+.native-section {
+  padding: 17px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.native-path {
+  font:
+    13px/1.65 ui-monospace,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+  color: #657670;
+  margin: 9px 0 15px;
+}
+@media (max-width: 1220px) {
+  .desktop nav {
+    margin-left: 5px;
+    gap: 0;
+  }
+  .desktop nav button {
+    padding-inline: 9px;
+  }
+  .library-picker span {
+    max-width: 88px;
+  }
+}
+@media (max-width: 1080px) {
+  .desktop .library-picker span {
+    display: none;
+  }
+  .desktop .brand {
+    gap: 5px;
+  }
+  .desktop #top {
+    padding-inline: 16px;
+  }
+  .desktop .preview .toolbar {
+    padding-inline: 11px;
+  }
+  .desktop .preview .toolbar h2 {
+    font-size: 15px;
+  }
+  .desktop .preview .toolbar .fit {
+    display: none;
+  }
+}
+@media (max-width: 950px) {
+  .desktop .library-picker span {
+    display: inline-block;
+  }
+}

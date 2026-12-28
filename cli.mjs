@@ -115,9 +115,11 @@ async function main() {
       '· 已选材料',
       w.cards.filter((c) => c.selected).length,
       '· GitLab',
-      ctx.cfg.gitlab?.projects?.length && process.env.PKB_GITLAB_TOKEN
+      !ctx.cfg.gitlab?.desktop && ctx.cfg.gitlab?.projects?.length && process.env.PKB_GITLAB_TOKEN
         ? '已配置，连接需同步验证'
-        : '未配置',
+        : ctx.cfg.gitlab?.desktop
+          ? '已在桌面版绑定，请在桌面版同步'
+          : '未配置',
     );
     if (w.warnings.length) console.warn(w.warnings.length, '项需核对');
     if (!ok) process.exitCode = 1;
