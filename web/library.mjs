@@ -1,0 +1,442 @@
+import { readMarkdown } from '/reader.mjs';
+
+const categoryIcons = [
+  [/方法库|科研与办事/, 'book-open-check'],
+  [/项目|实践/, 'blocks'],
+  [/个人画像/, 'contact-round'],
+  [/首页/, 'house'],
+  [/学习|教育|研究/, 'graduation-cap'],
+  [/工作|职业/, 'briefcase-business'],
+  [/个人\s*IP|创作|作品/, 'pen-line'],
+  [/资料核对|收集箱/, 'inbox'],
+  [/动态|回顾/, 'history'],
+];
+const iconFor = (name) => categoryIcons.find(([pattern]) => pattern.test(name))?.[1] || 'folder';
+const displayName = (name) => name.replace(/^\d{2} +/, '');
+const pathOf = (n) => n.rel.split('/').slice(0, -1).join('/');
+function buildTree(list) {
+  const root = { name: '全部笔记', path: '', size: list.length, children: new Map() },
+    byPath = new Map([['', root]]);
+  for (const n of list) {
+    let p = root;
+    for (const name of n.rel.split('/').slice(0, -1)) {
+      const path = [p.path, name].filter(Boolean).join('/');
+      if (!p.children.has(name)) {
+        const child = { name, path, size: 0, children: new Map() };
+        p.children.set(name, child);
+        byPath.set(path, child);
+      }
+      p = p.children.get(name);
+      p.size++;
+    }
+  }
+  return { root, byPath };
+}
+const kinds = {
+  all: ['全部', () => true],
+  project: ['项目', (n) => !!n.projectGroup],
+  method: ['方法', (n) => n.method],
+  material: ['有选材', (n) => n.prepared],
+  pending: ['待核', (n) => n.pending || /^(90 |92 )/.test(n.folder)],
+};
+
+export function libraryUi(ui) {
+  const {
+    $,
+    main,
+    esc,
+    ic,
+    btn,
+    iconBtn,
+    field,
+    area,
+    select,
+    toast,
+    badge,
+    search,
+    step,
+    titlebar,
+    empty,
+    api,
+    icons,
+    modal,
+    ack,
+    fail,
+    value,
+    fileData,
+    refresh,
+    get,
+    openNote,
+  } = ui;
+  let expanded = new Set(),
+    initialized = false,
+    filter = 'all',
+    shown = 35,
+    timer,
+    projects = false,
+    scope = '';
+  function reset() {
+    filter = 'all';
+    step.folder = '';
+    step.keyword = '';
+    shown = 35;
+    projects = false;
+    scope = '';
+  }
+  function shelf(ip = false) {
+    const state = get();
+    const totalProjects = state.notes.filter((n) => n.projectGroup).length;
+    if (ip || step.folder) projects = false;
+    clearTimeout(timer);
+    const list = state.notes.filter(
+      (n) =>
+        !ip ||
+        /个人\s*IP|自媒体|内容创作|社媒|作品记录|个人品牌|GitHub 公开仓库/.test(
+          n.rel + ' ' + n.title + ' ' + n.category + ' ' + n.snippet,
+        ),
+    );
+    const { root, byPath } = buildTree(list);
+    if (!byPath.has(step.folder)) step.folder = '';
+    const active = byPath.get(step.folder);
+    if (!initialized && !ip) {
+      for (const x of root.children.values()) if (/方法库/.test(x.name)) expanded.add(x.path);
+      initialized = true;
+    }
+    const trail = step.folder
+      .split('/')
+      .filter(Boolean)
+      .map((name, i) => ({
+        name,
+        path: step.folder
+          .split('/')
+          .slice(0, i + 1)
+          .join('/'),
+      }));
+    for (const { path } of trail) expanded.add(path);
+    const node = (item, depth = 0) => {
+      const open = expanded.has(item.path),
+        selected = !projects && step.folder === item.path,
+        children = item.children.size > 0;
+      return `<div class="branch ${depth ? 'nested' : ''}">
+      <div class="tree-line ${selected ? 'current' : ''}">
+      ${children ? `<button aria-label="${open ? '收起' : '展开'}${esc(item.name)}" data-expand="${esc(item.path)}" aria-expanded="${open}" class="disclosure">${ic('chevron-right')}</button>` : '<i class="tree-gap"></i>'}
+      <button class="tree-target" data-action="folder" data-id="${esc(item.path)}" ${selected ? 'aria-current="location"' : ''} title="${esc(item.path || item.name)}">
+      ${ic(item.path ? (depth ? 'folder' : iconFor(item.name)) : 'layers-3')}<span>${esc(item.name)}</span><small>${item.size}</small></button></div>
+      ${children ? `<div class="tree-children" ${open ? '' : 'hidden'}>${[...item.children.values()].map((x) => node(x, depth + 1)).join('')}</div>` : ''}</div>`;
+    };
+    const oldTop = $('.tree-scroll')?.scrollTop || 0;
+    const quick = ip
+      ? btn('go-reach', '搜选题', 'globe', 'outline', 'zhihu') +
+        btn('github', 'GitHub 盘点', 'github', 'outline')
+      : (state.canOrganize ? btn('organize', '生成导览', 'list-tree', 'outline') : '') +
+        btn('method', '整理方法', 'book-open-check', 'ghost');
+    main.innerHTML = `<div class="page library-page">${titlebar(
+      ip ? '个人 IP' : '知识库',
+      ip
+        ? '集中管理账号定位、代表作品和选题。'
+        : state.vault + ' · ' + list.length + ' 篇 Markdown 笔记',
+      quick +
+        btn(
+          'import',
+          ip ? '记录作品' : projects ? '记录项目' : '添加材料',
+          'plus',
+          'primary',
+          ip ? '自媒体账号 / 作品' : projects ? '项目记录' : '',
+        ),
+    )}
+      ${ip ? `<section class="panel ip-strip"><div class="between wrap"><div class="grow"><div class="tiny">个人介绍 · 内部草稿</div><h2>${esc(state.profile.name || '个人品牌')}　${esc(state.profile.role)}</h2><p class="copy mt">${esc(state.cards.find((c) => c.section === '个人简介' && !c.stale)?.points?.[0] || '先保存一个代表作和自己的贡献。')}</p></div>${btn('ip-draft', '撰写账号简介', 'sparkles', 'ghost')}</div></section>` : ''}
+      <div class="library-grid">
+      <aside class="panel library-tree">
+        <div class="between tree-head"><h3>笔记目录</h3><div class="row">${iconBtn('refresh', 'refresh-cw', '重新读取笔记')}<button class="icon" id="tree-mode" title="展开或收起全部" aria-label="展开或收起全部">${ic('list-tree')}</button></div></div>
+        <div class="tree-scroll">${node({ ...root, children: new Map() })}${ip ? '' : `<div class="tree-line project-nav ${projects ? 'current' : ''}"><i class="tree-gap"></i><button class="tree-target" data-action="projects" ${projects ? 'aria-current="location"' : ''}>${ic('blocks')}<span>项目总览</span><small>${totalProjects}</small></button></div>`}${[...root.children.values()].map((x) => node(x)).join('')}</div>
+        <button data-action="open-vault" class="obsidian-open">${ic('external-link')}在 Obsidian 中打开</button>
+      </aside>
+      <section class="shelf">
+        <div class="shelf-search">${search('keyword', '搜索标题、路径、编号和正文', step.keyword)}</div>
+        <div class="between wrap trail-wrap">
+          <div class="crumbs">${projects ? '<strong>项目总览</strong>' : [{ name: '全部笔记', path: '' }, ...trail].map(({ path, name }, i) => (i ? ic('chevron-right') : '') + (i === trail.length ? `<strong>${esc(displayName(name))}</strong>` : btn('folder', displayName(name), '', 'crumb', path))).join('')}</div>
+          <span id="result-total" role="status"></span>
+        </div>
+        <div id="subfolders"></div>
+        <div id="kinds" class="kinds" aria-label="按笔记用途筛选"></div>
+        <div id="shelf-list" class="note-list"></div>
+      </section></div></div>`;
+    const tree = $('.tree-scroll');
+    tree.scrollTop = oldTop;
+    tree.onclick = (e) => {
+      const b = e.target.closest('[data-expand]');
+      if (!b) return;
+      const open = b.getAttribute('aria-expanded') === 'true';
+      b.setAttribute('aria-expanded', String(!open));
+      b.parentElement.nextElementSibling.hidden = open;
+      if (open) expanded.delete(b.dataset.expand);
+      else expanded.add(b.dataset.expand);
+    };
+    $('#tree-mode').onclick = () => {
+      const nodes = [...tree.querySelectorAll('[data-expand]')],
+        open = nodes.some((b) => b.getAttribute('aria-expanded') === 'false');
+      for (const b of nodes) if (b.getAttribute('aria-expanded') !== String(open)) b.click();
+    };
+    const input = $('#keyword');
+    let hits = null;
+    const render = () => {
+      if (!input.isConnected) return;
+      const term = value('keyword').toLowerCase();
+      const inFolder = list.filter(
+        (n) =>
+          (!projects || n.projectGroup) &&
+          (!step.folder || n.rel.startsWith(step.folder + '/')) &&
+          (!term ||
+            hits?.has(n.id) ||
+            [n.title, n.snippet, n.rel, n.code, n.category].join(' ').toLowerCase().includes(term)),
+      );
+      const order = ['重点项目', '工作项目', '个人探索', '项目记录'];
+      const rows = projects
+        ? inFolder
+            .filter((n) => !scope || n.projectGroup === scope)
+            .sort((a, b) => order.indexOf(a.projectGroup) - order.indexOf(b.projectGroup))
+        : inFolder.filter(kinds[filter][1]);
+      if (ip)
+        rows.sort(
+          (a, b) =>
+            Number(b.code === 'BRAND') - Number(a.code === 'BRAND') ||
+            Number(b.code === 'IP4') - Number(a.code === 'IP4') ||
+            Number(b.code === 'ACCOUNTS') - Number(a.code === 'ACCOUNTS'),
+        );
+      $('#result-total').textContent = rows.length + ' 篇' + (term && !hits ? ' · 正在查正文' : '');
+      $('#subfolders').innerHTML =
+        step.folder && !term && active.children.size
+          ? `<div class="folder-grid">${[...active.children.values()].map((f) => `<button data-action="folder" data-id="${esc(f.path)}">${ic('folder')}<span>${esc(displayName(f.name))}</span><small>${f.size}</small></button>`).join('')}</div>`
+          : '';
+      if (projects)
+        $('#subfolders').innerHTML = `<div class="project-summary">
+        ${['', ...order]
+          .map((k) => {
+            const total = k ? inFolder.filter((n) => n.projectGroup === k).length : inFolder.length;
+            if (k && k !== scope && !total) return '';
+            return `<button data-project="${k}" aria-pressed="${scope === k}"><span>${k || '全部项目'}</span><b>${total}</b></button>`;
+          })
+          .join('')}
+      </div>`;
+      $('#kinds').innerHTML = projects
+        ? ''
+        : Object.entries(kinds)
+            .map(([k, [name, test]]) => {
+              const total = inFolder.filter(test).length;
+              if (k !== 'all' && k !== filter && (!total || total === inFolder.length)) return '';
+              return `<button data-kind="${k}" aria-pressed="${k === filter}">${name}<span>${total}</span></button>`;
+            })
+            .join('');
+      $('#kinds').hidden = $('#kinds').children.length < 2;
+      $('#shelf-list').classList.toggle('project-cards', projects && rows.length > 0);
+      $('#shelf-list').innerHTML =
+        rows
+          .slice(0, shown)
+          .map((n) => {
+            const sub = pathOf(n).split('/').filter(Boolean).map(displayName).join(' / ');
+            const desc = n.snippet
+              .split('\n')
+              .join(' ')
+              .replace(/^#+\s+/, '')
+              .replace(/\|(?:[-:\s|]{3,})\|/g, ' · ')
+              .replace(/\s{2,}/g, ' ')
+              .trim();
+            if (projects)
+              return `<article class="shelf-row project-card">
+          <div class="project-meta">${badge(n.projectGroup, n.projectGroup === '重点项目' ? 'green' : '')}<small>${n.prepared ? '已提取选材' : '仅作记录'}</small></div>
+          <h3><button data-action="note" data-id="${esc(n.id)}">${esc(n.title)}${ic('arrow-up-right')}</button></h3>
+          <p>${esc(desc || '打开项目记录查看详情。')}</p>
+          <div class="project-state">${ic(n.pending ? 'circle-dashed' : 'file-text')}<span>${esc(n.status || sub || '根目录')}</span></div>
+        </article>`;
+            const mark = n.method ? 'book-open' : n.prepared ? 'file-check-2' : 'file-text';
+            return `<article class="shelf-row">
+          <div class="note-symbol ${n.method ? 'is-method' : ''}">${ic(mark)}</div>
+          <div class="row-body">
+            <div class="note-meta"><span>${esc(sub || '根目录')}</span>${n.prepared ? badge('有选材', 'green') : n.pending ? badge('待核') : ''}</div>
+            <h3><button data-action="note" data-id="${esc(n.id)}">${esc(n.title)}</button></h3>
+            ${desc ? `<p>${esc(desc)}</p>` : ''}
+          </div>${ic('chevron-right')}
+        </article>`;
+          })
+          .join('') +
+          (rows.length > shown
+            ? `<button id="more-notes" class="ghost">继续显示 ${Math.min(35, rows.length - shown)} 篇</button>`
+            : '') ||
+        empty(
+          term && !hits ? '正在查找正文…' : list.length ? '没有匹配的笔记' : '从第一篇笔记开始',
+          list.length ? '可清除筛选，或回到全部笔记查找。' : '添加本地材料，或保留原文整理一份方法。',
+          list.length
+            ? btn('reset-shelf', '显示全部笔记', 'layers-3', 'outline')
+            : btn('import', '添加材料', 'plus', 'primary'),
+        );
+      if ($('#more-notes'))
+        $('#more-notes').onclick = () => {
+          shown += 35;
+          render();
+        };
+      icons();
+    };
+    $('#subfolders').onclick = (e) => {
+      const b = e.target.closest('[data-project]');
+      if (b) {
+        scope = b.dataset.project;
+        shown = 35;
+        render();
+      }
+    };
+    $('#kinds').onclick = (e) => {
+      const b = e.target.closest('[data-kind]');
+      if (b) {
+        filter = b.dataset.kind;
+        shown = 35;
+        render();
+      }
+    };
+    const update = () => {
+      clearTimeout(timer);
+      const q = (step.keyword = value('keyword'));
+      hits = null;
+      render();
+      if (q)
+        timer = setTimeout(async () => {
+          try {
+            const r = await api('note-find', { q });
+            if (!input.isConnected || step.keyword !== q) return;
+            hits = new Set(r.ids);
+            render();
+          } catch (e) {
+            if (input.isConnected) {
+              hits = new Set();
+              render();
+              fail(e);
+            }
+          }
+        }, 210);
+    };
+    input.oninput = () => {
+      shown = 35;
+      update();
+    };
+    update();
+    const current = tree.querySelector('.tree-line.current');
+    if (current && step.folder) {
+      if (
+        current.getBoundingClientRect().bottom > tree.getBoundingClientRect().bottom ||
+        current.getBoundingClientRect().top < tree.getBoundingClientRect().top
+      )
+        tree.scrollTop += current.getBoundingClientRect().top - tree.getBoundingClientRect().top - 32;
+    }
+  }
+  function method() {
+    const groups = get().methodGroups;
+    const group = groups.find((g) => step.folder.startsWith('09 方法库/' + g)) || groups[0];
+    const topic = step.folder.startsWith('09 方法库/') ? step.folder.split('/')[2] || '' : '';
+    modal(
+      '整理方法',
+      `<div class="method-editor"><section class="method-fields">
+        <div class="formgrid"><label class="field">分类${select('method-group', groups, group)}</label>${field('主题文件夹 · 可选', 'method-topic', topic, '如版本发布')}</div>
+        ${field('笔记标题', 'method-title', '', '保留原文件名称或填写标题')}
+        <label class="field">从原件提取文字<input id="method-file" type="file" accept=".txt,.md,.markdown,.docx,.pdf"></label>
+        <small id="method-status">一份原件对应一篇 Markdown。提取文字会替换下方正文，图片和扫描页需对照原件核实。</small>
+        ${area('正文 · 支持 Markdown', 'method-text', '', '## 第一步　准备材料\n\n1. 填写表格\n2. 核对附件', 11)}
+      </section><section class="method-preview"><div class="tiny">保存预览</div><div id="method-path"></div><article class="markdown" id="method-render"></article></section></div>`,
+      ack('method-save', '按原文保存', 'book-check'),
+    );
+    const root = $('.method-editor');
+    const render = () => {
+      const title = value('method-title') || '未命名',
+        markdown = value('method-text');
+      $('#method-path').textContent = [
+        '09 方法库',
+        value('method-group'),
+        value('method-topic'),
+        title + '.md',
+      ]
+        .filter(Boolean)
+        .join(' / ');
+      $('#method-render').innerHTML =
+        `<h2>${esc(title)}</h2>` +
+        (markdown
+          ? readMarkdown({ markdown, title }, [], true).html
+          : '<p>原有步骤、标题和表格会显示在这里。</p>');
+    };
+    root.oninput = render;
+    $('#method-group').onchange = () => {
+      $('#method-topic').value = '';
+      render();
+    };
+    $('#method-file').onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const save = $('[data-action=method-save]'),
+        input = $('#method-text'),
+        status = $('#method-status');
+      const changed = input.value;
+      if (changed && !confirm('替换当前未保存的正文和标题？')) {
+        e.target.value = '';
+        return;
+      }
+      save.disabled = true;
+      try {
+        if (file.size > 12 * 1024 * 1024) throw Error('请使用 12 MB 以内的文件');
+        status.textContent = '正在读取本机文件…';
+        const result = await api('extract', {
+          name: file.name,
+          file: await fileData(file),
+          method: true,
+        });
+        if (!root.isConnected || file !== e.target.files[0]) return;
+        if (changed !== input.value || result.truncated)
+          throw Error('正文已变动或文件过长，请分段粘贴后核对。');
+        input.value = result.text;
+        root.dataset.source = file.name;
+        $('#method-title').value = file.name.replace(/\.[^.]+$/, '');
+        status.textContent = '已提取文字，请对照原件核实图片、表格和脱敏处。仅保存左侧正文。';
+        render();
+      } catch (err) {
+        status.textContent = '未替换当前正文。';
+        fail(err);
+      } finally {
+        save.disabled = false;
+      }
+    };
+    render();
+  }
+  return {
+    shelf,
+    reset,
+    async action(name, id) {
+      if (name === 'projects') {
+        reset();
+        projects = true;
+        window.scrollTo(0, 0);
+        return shelf();
+      }
+      if (name === 'folder' || name === 'reset-shelf') {
+        projects = false;
+        if (name === 'reset-shelf') reset();
+        else {
+          step.folder = id;
+          filter = 'all';
+          shown = 35;
+        }
+        window.scrollTo(0, 0);
+        return shelf(step.view === 'ip');
+      }
+      if (name === 'method') return method();
+      const r = await api('method-save', {
+        group: value('method-group'),
+        topic: value('method-topic'),
+        title: value('method-title'),
+        text: value('method-text'),
+        source: $('.method-editor').dataset.source || '',
+      });
+      $('#dialog').close();
+      reset();
+      step.folder = r.folder;
+      await refresh(false);
+      await openNote(r.id);
+      toast('已保存到方法库');
+    },
+  };
+}

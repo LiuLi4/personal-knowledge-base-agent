@@ -104,7 +104,7 @@ function menu() {
     {
       label: '工作区',
       submenu: [
-        ...['简历工作台', '知识库', '岗位探索', '个人 IP', '资料同步'].map((l, i) =>
+        ...['简历工作台', '知识库', '岗位探索', '个人 IP', '资料同步', '公开检索'].map((l, i) =>
           send(l, 'view-' + i, 'CommandOrControl+' + (i + 1)),
         ),
         sep,

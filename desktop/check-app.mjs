@@ -82,13 +82,20 @@ export async function checkApp(binary) {
       .setInputFiles({ name: '示例.pdf', mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
     await page.waitForFunction(() => document.querySelector('#raw').value.includes('林知远'));
     await page.locator('dialog [data-action=close]').first().click();
-    for (const view of ['library', 'jobs', 'ip', 'sync', 'resume']) {
+    for (const view of ['library', 'jobs', 'ip', 'sync', 'reach', 'resume']) {
       await page.locator('[data-view=' + view + ']').click();
       await page.waitForSelector('[data-view=' + view + '][aria-current=page]');
+      if (view === 'library') await page.waitForSelector('.tree-line');
+      if (view === 'reach') {
+        await page.waitForSelector('#reach-query');
+        const runtimeText = await page.locator('.reach-brand').innerText();
+        assert.match(runtimeText, /Agent-Reach 1\.6\.3/);
+        console.log('Verified packaged search', runtimeText.replaceAll('\n', ' '));
+      }
     }
     await page.waitForSelector('.paper canvas');
     assert.deepEqual(failures, []);
-    console.log('Verified standalone binary, 5 views, PDF creation, text import and demo isolation.');
+    console.log('Verified standalone binary, 6 views, PDF creation, text import and demo isolation.');
   } catch (e) {
     console.error(logs.replace(/(?:ws:|http:)[^\s]+/g, '[local]').slice(-1000));
     if (page && !page.isClosed())

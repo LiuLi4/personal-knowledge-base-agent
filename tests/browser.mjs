@@ -178,7 +178,7 @@ try {
   );
   console.log('✓ 导览与求职画像使用同一组选材');
   await p.setViewportSize({ width: 390, height: 820 });
-  for (const name of ['ip', 'jobs', 'library', 'sync', 'resume']) {
+  for (const name of ['ip', 'jobs', 'library', 'sync', 'reach', 'resume']) {
     await view(name);
     assert(
       await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
@@ -201,7 +201,7 @@ try {
   assert(doc.numPages >= 2);
   await doc.destroy();
   assert.deepEqual(errors, []);
-  console.log('✓ 五页手机布局、长简历分页、无外部资源请求');
+  console.log('✓ 六页手机布局、长简历分页、无外部资源请求');
 } finally {
   await browser?.close();
   await app?.close();

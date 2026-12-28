@@ -162,7 +162,28 @@ try {
   await p.waitForSelector('dialog', { state: 'hidden' });
   await act('sync');
   await p.waitForFunction(() => document.querySelector('#files')?.textContent.includes('学习笔记.md'));
+  await click('[data-view=reach]');
+  await visible('#reach-query');
+  assert((await p.locator('.reach-brand').innerText()).includes('Agent-Reach'));
+  await p.selectOption('#reach-scope', 'maimai');
+  await p.fill('#reach-query', '/tmp/local-not-public');
+  await act('reach-run');
+  await visible('.reach-notice');
   await click('[data-view=library]');
+  await act('method');
+  await p.selectOption('#method-group', '01 软件交付');
+  await p.fill('#method-title', '离线验证步骤');
+  await p.fill('#method-topic', '演示方法');
+  await p.fill(
+    '#method-text',
+    '## 准备\n\n1. 选择演示文件。\n\n## 验证\n\n| 步骤 | 要求 |\n| --- | --- |\n| 检查 | 断网可用 |',
+  );
+  await act('method-save');
+  await visible('.reader-layout .markdown table');
+  assert.equal(await p.locator('.reader-toc button').count(), 2);
+  await click('dialog [data-action=close]');
+  await act('folder');
+  console.log('✓ 桌面端公开检索、方法分类、目录与表格');
   await act('import');
   await p.fill('#imp-title', '我的第一个项目');
   await p.fill('#raw', '这个项目是测试用虚构案例，使用本地工具。');

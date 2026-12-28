@@ -6,6 +6,35 @@ import { parseJobs } from '../lib/jobs.mjs';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 
+import { methodGroups, saveMethod } from '../lib/methods.mjs';
+
+const demoMethods = [
+  [
+    0,
+    '01 准备交付材料',
+    '## 一、确认版本\n\n核对安装包、版本说明和测试环境。三者应属于同一个版本。\n\n## 二、准备附件\n\n| 材料 | 具体要求 |\n| --- | --- |\n| 安装包 | 对照本次发布版本记录文件名和校验值 |\n| 操作手册 | 写清首次启动和离线使用的方法 |\n| 测试记录 | 写明设备、系统版本和复现步骤 |\n\n## 三、交接\n\n1. 验证同事能打开全部附件。\n2. 确认验收人和交接日期。\n\n下一步　[验证安装与升级](02%20验证安装与升级.md)',
+    '版本交付',
+  ],
+  [
+    0,
+    '02 验证安装与升级',
+    '## 首次使用\n\n用空目录启动，核对首页和默认设置。\n\n## 从旧版升级\n\n备份示例数据，升级后核对条目数量和关键设置。\n\n[返回材料准备](01%20准备交付材料.md) · [整理验收记录](03%20整理验收记录.md)',
+    '版本交付',
+  ],
+  [
+    0,
+    '03 整理验收记录',
+    '## 记录结论\n\n按版本列出已经通过的检查、遗留问题和复验日期。\n\n[返回安装验证](02%20验证安装与升级.md)',
+    '版本交付',
+  ],
+  [1, '怎样检查检索结果是否有依据', '从常见问题中选取样例，为每个问题标出能直接支持答案的原文。'],
+  [1, '给问答系统建立回归用例', '固定一组问题、期望回答与证据位置，每次调整后记录差异。'],
+  [2, '如何复现一次线上故障', '依次记录出现时间、影响范围、复现步骤、修复版本和验证结果。'],
+  [3, '把项目复盘写成面试素材', '选一个具体问题，写下我的判断、行动、结果，以及如何验证。'],
+  [4, '研究报告的图表如何交接', '核对图表编号、原始数据版本和生成步骤，列出引用来源。'],
+  [5, '从读者提问里找下期选题', '按读者想完成的任务归类，选一个能通过实际演示回答的问题。'],
+];
+
 const data = [
   [
     '个人简介',
@@ -73,15 +102,31 @@ export async function demo(ctx) {
   const dir = await ctx.dir('示例档案');
   for (const [i, [section, title, subtitle, time, points]] of data.entries()) {
     const file = path.join(dir, i + 1 + ' ' + title + '.md');
+    const projectInfo =
+      section === '项目经历'
+        ? [
+            ['重点项目', '持续维护 · 负责检索与评估'],
+            ['工作项目', '已交付 · 负责协作流程'],
+            ['个人项目', '原型阶段 · 完成首轮体验验证'],
+          ][i - 2]
+        : null;
     if (!(await exists(file)))
       await atomic(
         file,
-        '# ' +
+        (projectInfo
+          ? '---\n类型: "' + projectInfo[0] + '"\n状态: "' + projectInfo[1] + '"\n---\n\n'
+          : '') +
+          '# ' +
           title +
           '\n\n虚构演示材料，所有人物、项目和数字均为示例。\n\n' +
           materialBlock({ section, title, subtitle, time, points, selected: true }),
         { exclusive: true },
       );
+  }
+  for (const [i, title, text, topic] of demoMethods) {
+    const group = methodGroups[i];
+    const file = path.join(ctx.vault, '09 方法库', group, topic || '', title + '.md');
+    if (!(await exists(file))) await saveMethod(ctx, { title, group, topic, text });
   }
   const w = await workspace(ctx);
   w.profile = {

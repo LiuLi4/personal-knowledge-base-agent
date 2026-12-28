@@ -1,3 +1,6 @@
+import { libraryUi } from '/library.mjs';
+import { readerBody } from '/reader.mjs';
+import { reachUi } from '/reach.mjs';
 import * as pdfjs from '/pdf.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.mjs';
 const desktop = window.pkbDesktop;
@@ -153,6 +156,7 @@ async function refresh(keep = true) {
   if (step.view === 'library' || step.view === 'ip') shelf(step.view === 'ip');
   if (step.view === 'jobs') jobs();
   if (step.view === 'sync') syncPanel();
+  if (step.view === 'reach') await reach.render();
   if ($('.source-scroll')) $('.source-scroll').scrollTop = y;
   icons();
 }
@@ -400,76 +404,34 @@ function cardFields() {
   };
 }
 
+const noteStack = [];
 function shelf(ip = false) {
-  const list = state.notes.filter(
-    (n) =>
-      !ip ||
-      /个人\s*IP|自媒体|内容创作|社媒|作品记录|个人品牌|GitHub 公开仓库/.test(
-        n.folder + ' ' + n.title + ' ' + n.snippet,
-      ),
-  );
-  const folders = [...new Set(list.map((n) => n.folder))];
-  main.innerHTML = `<div class="page">${titlebar(ip ? '个人 IP' : '知识库', ip ? '把个人定位、账号分工、代表作与选题放在一起。' : '从本地 Markdown 读取 · ' + state.vault, (ip ? btn('github', 'GitHub 盘点', 'github', 'outline') : state.canOrganize ? btn('organize', '生成导览', 'book-open', 'outline') : '') + btn('refresh', '重新读取', 'refresh-cw', 'outline') + btn('import', ip ? '记录作品' : '添加材料', 'plus', 'primary', ip ? '自媒体账号 / 作品' : ''))}
-  ${ip ? `<section class="panel" style="margin-bottom:20px"><div class="between wrap"><div class="grow"><div class="tiny">个人介绍 · 内部草稿</div><h2>${esc(state.profile.name || '个人品牌')}　${esc(state.profile.role)}</h2><p class="copy mt">${esc(state.cards.find((c) => c.section === '个人简介' && !c.stale)?.points?.[0] || '先保存一个代表作和自己的贡献。')}</p></div>${btn('ip-draft', '撰写账号简介', 'sparkles', 'ghost')}</div></section>` : ''}
-  <div class="layout"><aside class="panel side"><h3>笔记目录</h3>${['', ...folders].map((folder) => `<button data-action="folder" data-id="${esc(folder)}" class="${folder === step.folder ? 'selected' : ''}">${ic(folder ? 'folder' : 'layers-3')}${esc(folder || '全部笔记')}<small>${folder ? list.filter((x) => x.folder === folder).length : list.length}</small></button>`).join('')}</aside>
-  <div><div class="filter">${search('keyword', '搜索标题、摘要和笔记编号', step.keyword)}${btn('open-vault', 'Obsidian 打开', 'external-link', 'outline compact')}</div>
-  <div class="note-list" id="shelf-list"></div></div></div></div>`;
-  const render = () => {
-    let rows = list.filter(
-      (n) =>
-        (!step.folder || step.folder === n.folder) &&
-        [n.title, n.rel, n.snippet, n.code]
-          .join(' ')
-          .toLowerCase()
-          .includes(value('keyword').toLowerCase()),
-    );
-    if (ip)
-      rows.sort(
-        (a, b) =>
-          Number(b.code === 'BRAND') - Number(a.code === 'BRAND') ||
-          Number(b.code === 'IP4') - Number(a.code === 'IP4') ||
-          Number(b.code === 'ACCOUNTS') - Number(a.code === 'ACCOUNTS'),
-      );
-    $('#shelf-list').innerHTML =
-      rows
-        .slice(0, 150)
-        .map(
-          (n) => `<article class="panel">
-    <div class="between"><h3>${esc(n.title)}</h3>${n.prepared ? badge('已有选材', 'green') : ''}</div>
-    <p>${esc(n.snippet)}</p><div class="between wrap"><span class="tiny">${esc(n.folder)} ${n.code ? '· ' + esc(n.code) : ''}</span>
-    ${btn('note', '查看笔记', 'arrow-up-right', 'linklike', n.id)}</div></article>`,
-        )
-        .join('') +
-        (rows.length > 150 ? '<p class="tiny">仅显示前 150 条，请用搜索缩小范围。</p>' : '') ||
-      empty(
-        '尚无匹配笔记',
-        '选择文件或手动记录，开始建立自己的知识库。',
-        btn('import', '添加材料', 'plus', 'primary'),
-      );
-    icons();
-  };
-  render();
-  $('#keyword').oninput = () => {
-    step.keyword = value('keyword');
-    render();
-  };
+  return libraryView.shelf(ip);
 }
-async function openNote(id) {
+async function openNote(id, how = 'open') {
   const n = await api('note', { id });
+  if (how === 'open') noteStack.length = 0;
+  if (how === 'follow' && pendingNote && id !== pendingNote.id) {
+    noteStack.push({ id: pendingNote.id, top: dialog.scrollTop });
+    if (noteStack.length > 24) noteStack.shift();
+  }
+  const prev = how === 'back' ? noteStack.pop() : null;
   pendingNote = n;
   const can = !/^(90 |91 |93 |99 )/.test(n.rel) && !['PKB-PROFILE', 'PKB-INDEX'].includes(n.code);
   modal(
     n.title,
-    `<p class="tiny">${esc(n.rel)} · 仅本人回顾</p><div class="doc-body">${esc(n.text)}</div>` +
+    readerBody(n, state.notes) +
       (n.card ? '<p class="hint">本篇已有求职选材。简历工作台中的表述可单独调整。</p>' : ''),
-    `<a class="btn" href="${esc(n.uri)}">${ic('external-link')}Obsidian</a>` +
+    (noteStack.length ? btn('note-back', '返回上篇', 'arrow-left', 'outline') : '') +
+      `<a class="btn ${n.method ? 'read-original' : ''}" href="${esc(n.uri)}">${ic('external-link')}Obsidian</a>` +
       btn('ai-note', 'Codex 整理', 'sparkles', 'ghost') +
       (n.card
         ? btn('edit-card', '编辑简历选材', 'pencil', 'primary', id)
-        : can
+        : can && !n.method
           ? btn('attach', '提取选材', 'plus', 'primary', id)
-          : btn('close', '关闭')),
+          : btn('close', '完成', '', 'primary')),
   );
+  if (prev) dialog.scrollTop = prev.top;
 }
 function openAttach() {
   const n = pendingNote;
@@ -645,7 +607,7 @@ function draftNote(kind, text, section = '') {
 function jobs() {
   const rows = state.jobList,
     s = state.recommend;
-  main.innerHTML = `<div class="page">${titlebar('岗位探索', '按已选简历与公开岗位对照。技能词只用于找证据，不能预测录用。', btn('profile', '筛选条件', 'sliders-horizontal') + btn('add-jobs', '添加岗位', 'plus', 'primary'))}
+  main.innerHTML = `<div class="page">${titlebar('岗位探索', '按已选简历与公开岗位对照。技能词只用于找证据，不能预测录用。', btn('go-reach', '搜公开岗位', 'globe', 'outline', 'boss') + btn('profile', '筛选条件', 'sliders-horizontal') + btn('add-jobs', '添加岗位', 'plus', 'primary'))}
   ${metrics([
     ['已收录岗位', rows.length],
     ['优先核对', rows.filter((x) => x.group === '优先核对').length],
@@ -827,6 +789,7 @@ async function labSettings() {
 }
 async function action(name, id) {
   const c = sourceCard(id);
+  if (name.startsWith('reach-') || name === 'go-reach') return reach.action(name, id);
   switch (name) {
     case 'gitlab':
       return labSettings();
@@ -892,7 +855,7 @@ async function action(name, id) {
       return modal(
         '个人知识库agent',
         `<p>先添加一份材料，保存为 Markdown。在知识库中打开笔记，提取求职选材，在简历工作台勾选后下载。简历的单独编辑不会改动原文。</p>
-    <p>资料同步先盘点本机目录，再按需选择正文。Codex CLI 仅处理你确认的输入，可能使用联网模型。岗位探索可抓取允许访问的公开页面或导入文字。不会自动投递简历或发布作品。</p>
+    <p>资料同步先盘点本机目录，再按需选择正文。Codex CLI 仅处理你确认的输入，可能使用联网模型。「公开检索」通过 Agent-Reach 搜索公开资料，核对后再保存。「整理方法」按一份原件一篇笔记保存到方法库。不会自动投递简历或发布作品。</p>
     <div class="hint">${esc(state?.model?.version || '本地服务')} · ${desktop ? '桌面工作台使用本机服务。按快捷键切换工作区或保存 PDF，具体按键见顶部菜单。' : '浏览器仅连接本机服务。请勿分享包含临时密钥的链接。'}</div>`,
       );
     case 'close':
@@ -1045,6 +1008,26 @@ async function action(name, id) {
     }
     case 'note':
       return openNote(id);
+    case 'follow':
+      return openNote(id, 'follow');
+    case 'note-back':
+      return openNote(noteStack.at(-1).id, 'back');
+    case 'chapter':
+    case 'anchor': {
+      const target = [...dialog.querySelectorAll('.markdown :is(h2,h3,h4,h5)')].find((h) =>
+        name === 'chapter' ? h.id === id : h.textContent === id,
+      );
+      if (target) {
+        dialog.scrollTop +=
+          target.getBoundingClientRect().top -
+          dialog.getBoundingClientRect().top -
+          $('.dialog-head').offsetHeight -
+          20;
+        for (const b of dialog.querySelectorAll('[data-action=chapter]'))
+          b.setAttribute('aria-current', String(b.dataset.id === target.id));
+      }
+      return;
+    }
     case 'organize':
       return modal(
         '生成知识库导览',
@@ -1054,8 +1037,7 @@ async function action(name, id) {
     case 'organize-save': {
       const r = await api('organize');
       dialog.close();
-      step.keyword = '';
-      step.folder = '';
+      libraryView.reset();
       await refresh(false);
       const conflicts = Object.values(r.results).filter((x) => x === 'conflict').length;
       return toast(
@@ -1183,6 +1165,7 @@ async function action(name, id) {
       step.keyword = '';
       step.active = false;
       step.folder = '';
+      if (f.source !== '项目记录') libraryView.reset();
       toast(r.created ? '已保存到收集箱' + (f.section ? '，等待勾选' : '') : '相同材料已收录');
       return refresh();
     }
@@ -1263,8 +1246,11 @@ async function action(name, id) {
             .join('\n'),
       );
     case 'folder':
-      step.folder = id;
-      return shelf(step.view === 'ip');
+    case 'projects':
+    case 'reset-shelf':
+    case 'method':
+    case 'method-save':
+      return libraryView.action(name, id);
     case 'proof': {
       const job = state.jobList.find((r) => r.id === id);
       const evidence = Object.entries(job.proof)
@@ -1393,12 +1379,12 @@ document.addEventListener('click', async (e) => {
   b.disabled = true;
   try {
     if (view) {
+      if (!state) await startup;
       if (!state) throw Error('请用本次启动的链接打开');
       if (dirty) await saveSerial;
       if (dirty) throw Error('请先处理简历保存冲突，再切换页面。');
       step.view = view;
-      step.folder = '';
-      step.keyword = '';
+      libraryView.reset();
       window.scrollTo(0, 0);
       await refresh(false);
     } else await action(name, id);
@@ -1458,7 +1444,7 @@ async function connectDesktop() {
     if (!state || dialog.open) return;
     if (command === 'chooser') return action('switch-book').catch(fail);
     if (command === 'folder') return desktop.folder().catch(fail);
-    if (/^view-[0-4]$/.test(command))
+    if (/^view-[0-5]$/.test(command))
       return document.querySelectorAll('#nav button')[Number(command.at(-1))].click();
     if (command === 'download') {
       const control = $('[data-action="download"]');
@@ -1475,8 +1461,41 @@ async function connectDesktop() {
     if (el) el.value = '';
   });
 }
+const ui = {
+  $,
+  main,
+  dialog,
+  esc,
+  ic,
+  btn,
+  iconBtn,
+  field,
+  area,
+  select,
+  toast,
+  badge,
+  search,
+  step,
+  titlebar,
+  empty,
+  api,
+  icons,
+  modal,
+  ack,
+  fail,
+  value,
+  checked,
+  check,
+  href,
+  fileData,
+  refresh,
+  get: () => state,
+  openNote,
+};
+const libraryView = libraryUi(ui),
+  reach = reachUi(ui);
 icons();
-(async () => {
+const startup = (async () => {
   if (desktop) await connectDesktop();
   await refresh();
 })().catch((e) => {

@@ -1,6 +1,6 @@
 # Windows 和 Mac 桌面版
 
-[下载安装包](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/tag/v0.2.0)　·　[源代码构建](desktop-build.md)　·　[资料整理规则](guide.md)
+[下载安装包](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/tag/v0.3.0)　·　[源代码构建](desktop-build.md)　·　[资料整理规则](guide.md)
 
 ## 选择安装包
 
@@ -14,13 +14,13 @@
 Windows PowerShell
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\PKB-Agent-0.2.0-Windows-x64-Setup.exe
+Get-FileHash -Algorithm SHA256 .\PKB-Agent-0.3.0-Windows-x64-Setup.exe
 ```
 
 macOS 终端
 
 ```bash
-shasum -a 256 PKB-Agent-0.2.0-macOS-*.dmg
+shasum -a 256 PKB-Agent-0.3.0-macOS-*.dmg
 ```
 
 ## 第一次打开
@@ -47,9 +47,15 @@ shasum -a 256 PKB-Agent-0.2.0-macOS-*.dmg
 | 添加材料 | Ctrl + N | ⌘ + N |
 | 本机设置 | Ctrl + , | ⌘ + , |
 | 保存当前简历 PDF | Ctrl + Shift + S | ⌘ + Shift + S |
-| 切换五个工作区 | Ctrl + 1 到 5 | ⌘ + 1 到 5 |
+| 切换六个工作区 | Ctrl + 1 到 6 | ⌘ + 1 到 6 |
 
-可以在 Obsidian 里选择同一文件夹作为本地仓库。在 Obsidian 修改内容后，回到「知识库」点「重新读取」。选材来源变化时会提示复核。更新内容前请先保存其他窗口里的编辑。
+可以在 Obsidian 里选择同一文件夹作为本地仓库。在 Obsidian 修改内容后，回到「知识库」点目录右上角的刷新按钮。选材来源变化时会提示复核。更新内容前请先保存其他窗口里的编辑。
+
+## 整理与检索
+
+打开「知识库」查看子目录，点「项目总览」按类型查看项目。点「整理方法」可从文件提取文字或直接贴入 Markdown，选择分类后确认保存。阅读时点击章节标题、上一份或下一份笔记的链接。附件和外部原件的可移植性见[详细说明](organize-and-search.md)。
+
+快捷键 6 打开「公开检索」。应用带有 Agent-Reach 的公开渠道。电脑上没有可用的 Python 3.10+ 时，会在联网前选择内置的 JavaScript 适配。两种方式均无需另装 Agent-Reach。仅输入公开关键词或公开详情链接。不要把内部文档链接或联系方式贴到公开检索框。
 
 ## 同步与模型
 

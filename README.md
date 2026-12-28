@@ -2,17 +2,17 @@
 
 把平时分散在电脑、个人作品和 GitLab 中的经历写成可带走的 Markdown。找工作时，在左边挑选事实，右边实时查看可下载的 A4 简历 PDF。导入目标岗位，还能回到每一项经历核对技能证据。
 
-**Windows · macOS · 本机存储 · Obsidian 兼容 · 可选 Codex CLI · 中文界面**
+**Windows · macOS · 本机存储 · Obsidian 兼容 · 可选 Codex CLI · Agent-Reach 公开检索 · 中文界面**
 
 ## 桌面版下载
 
-[查看 v0.2.0 预览版和 SHA-256 校验文件](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/tag/v0.2.0)　·　[桌面版使用指南](docs/desktop.md)
+[查看 v0.3.0 预览版和 SHA-256 校验文件](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/tag/v0.3.0)　·　[桌面版使用指南](docs/desktop.md)
 
 | 系统 | 安装包 | 启动方式 |
 | --- | --- | --- |
-| Windows 10 / 11 x64 | [下载 EXE](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/download/v0.2.0/PKB-Agent-0.2.0-Windows-x64-Setup.exe) | 为当前用户安装，从开始菜单打开 |
-| macOS 13+，Apple 芯片 | [下载 ARM64 DMG](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/download/v0.2.0/PKB-Agent-0.2.0-macOS-arm64.dmg) | 打开镜像，将应用拖到「应用程序」 |
-| macOS 13+，Intel 芯片 | [下载 x64 DMG](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/download/v0.2.0/PKB-Agent-0.2.0-macOS-x64.dmg) | 打开镜像，将应用拖到「应用程序」 |
+| Windows 10 / 11 x64 | [下载 EXE](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/download/v0.3.0/PKB-Agent-0.3.0-Windows-x64-Setup.exe) | 为当前用户安装，从开始菜单打开 |
+| macOS 13+，Apple 芯片 | [下载 ARM64 DMG](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/download/v0.3.0/PKB-Agent-0.3.0-macOS-arm64.dmg) | 打开镜像，将应用拖到「应用程序」 |
+| macOS 13+，Intel 芯片 | [下载 x64 DMG](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/download/v0.3.0/PKB-Agent-0.3.0-macOS-x64.dmg) | 打开镜像，将应用拖到「应用程序」 |
 
 桌面版内置 PDF 排版引擎，无需另外安装 Node.js 或浏览器。首次启动可选「体验示例库」，使用虚构经历试做简历。已配置命令行版时，桌面版会沿用原库。右上角的库名可以切换知识库、配置 Codex CLI 或导出迁移文件。
 
@@ -62,6 +62,26 @@ npm start
 | 90 资料核对 / 来源与待核材料 | 哪些只是一篇笔记，哪些已选，哪些原文有变化？ |
 
 输出保留相对链接。第一次没有资料时会提供起步说明。调整选材、改动笔记或添加来源后可重建，手写版本保留并生成更新建议。这个操作不会扫描新目录、调用模型或发布任何内容。
+
+## 找项目和复用方法
+
+进入「知识库 → 项目总览」，按重点项目、工作项目、个人探索和项目记录筛选。项目卡片引用已有笔记和选材，显示原记录中的状态。打开卡片可查看证据和相关笔记。目录与磁盘层级一致，搜索会查标题、路径、编号和正文。
+
+![虚构示例的项目总览](docs/projects.png)
+
+「整理方法」一次对应一份原件。选择分类和主题，左边核对正文，右边预览 Markdown 标题、步骤和表格，再保存到 `09 方法库`。同名文件保留。已有笔记可在本篇目录跳转，沿相对链接查看下一步或返回上篇。
+
+![原文与 Markdown 并排预览](docs/method.png)
+
+## 用 Agent-Reach 检索公开资料
+
+浏览器和桌面版共用「公开检索」。可从「岗位探索」查 BOSS 直聘、脉脉、腾讯招聘和百度招聘，也可以从「个人 IP」查知乎、小红书和抖音，或直接搜索 GitHub 仓库。关键词搜索返回公开线索，需核对原始页面。保存笔记和加入岗位对照是两个独立动作。
+
+![公开检索的站点与使用入口](docs/search.png)
+
+应用内置 [Agent-Reach](https://github.com/Panniantong/Agent-Reach) 的公开检索和阅读代码。只在显式操作后联网。GitHub 请求使用匿名 API，其他关键词交给 Exa，读取支持站点的公开链接会先核验站点规则，再交给 Jina Reader。不会自动上传笔记或带入浏览器登录态。可用性取决于站点和服务额度。遇到登录、验证或限流，停止当次读取，可手动粘贴有权使用的资料。
+
+[目录、方法、站点与数据流说明](docs/organize-and-search.md) · [上游版本和授权](vendor/agent-reach/UPSTREAM.md)
 
 ## 账号与作品
 

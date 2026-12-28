@@ -12,7 +12,11 @@ import {
 import { assert, hash, ROOT } from '../lib/base.mjs';
 import { cache, checksum, distribution, electronVersion, product, run } from './runtime.mjs';
 
+import { reachFiles } from '../lib/reach-runtime.mjs';
 const files = [
+  ...['LICENSE', 'UPSTREAM.md', ...reachFiles].map((f) => 'vendor/agent-reach/' + f),
+  'vendor/marked/LICENSE.md',
+  'vendor/marked/marked.esm.js',
   'examples/demo.mjs',
   'examples/jobs.csv',
   ...[
@@ -24,12 +28,25 @@ const files = [
     'inventory',
     'jobs',
     'knowledge',
+    'methods',
+    'reach',
+    'reach-runtime',
+    'reach-native',
     'organize',
     'resume',
     'server',
     'sync',
   ].map((f) => 'lib/' + f + '.mjs'),
-  ...['app.mjs', 'index.html', 'mark.svg', 'styles.css'].map((f) => 'web/' + f),
+  ...[
+    'app.mjs',
+    'reader.mjs',
+    'reach.mjs',
+    'library.mjs',
+    'organize.css',
+    'index.html',
+    'mark.svg',
+    'styles.css',
+  ].map((f) => 'web/' + f),
   ...[
     'main.mjs',
     'preload.cjs',
