@@ -33,6 +33,7 @@ const files = [
     'reach-runtime',
     'reach-native',
     'organize',
+    'placement',
     'resume',
     'server',
     'sync',

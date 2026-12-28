@@ -9,7 +9,7 @@ import { context, atomic, exists } from '../lib/base.mjs';
 import { gitlabToken } from '../lib/sync.mjs';
 import { createApp, overview } from '../lib/server.mjs';
 import { inventory } from '../lib/inventory.mjs';
-import { workspace } from '../lib/resume.mjs';
+import { workspace, resumeHTML } from '../lib/resume.mjs';
 import { connect } from 'node:net';
 import { once } from 'node:events';
 
@@ -154,7 +154,15 @@ test('未发送 HTTP 请求的预连接不会挂起切库或退出', { timeout: 
   const socket = connect(app.server.address().port, '127.0.0.1');
   t.after(() => socket.destroy());
   await once(socket, 'connect');
+  // Closing an unused preconnection can deliver FIN or RST depending on the OS.
+  const disconnected = new Promise((resolve, reject) => {
+    socket.on('error', (error) => {
+      if (error.code !== 'ECONNRESET') reject(error);
+    });
+    socket.once('close', resolve);
+  });
   await app.close();
+  await disconnected;
   assert(!app.server.listening);
 });
 
@@ -188,6 +196,15 @@ test('跨电脑迁入只恢复 Markdown、选材、版本和岗位，不携带�
   assert.deepEqual(next.cards[0].points, ['已编辑的中文']);
   assert.equal(next.cards.filter((x) => x.selected).length, 7);
   assert.equal((await versions(target)).items[0].changed, 0);
+  assert.equal(next.profile.standaloneProjects, false);
+  assert.equal((await target.load('versions')).items[0].style.standaloneProjects, false);
+  assert.equal(
+    next.cards.filter((c) => c.parent?.id === next.cards.find((n) => n.section === '工作经历').id)
+      .length,
+    2,
+  );
+  assert.equal((resumeHTML(next).match(/class="project"/g) || []).length, 2);
+  assert(!resumeHTML(next).includes('项目经历'));
   assert.equal((await target.load('jobs')).length, (await demo.load('jobs')).length);
   assert.deepEqual(Object.keys(target.cfg), ['vault']);
   assert.equal(

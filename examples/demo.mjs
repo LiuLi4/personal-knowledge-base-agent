@@ -100,6 +100,7 @@ const data = [
 export async function demo(ctx) {
   if (await exists(ctx.file('demo-ready'))) return;
   const dir = await ctx.dir('示例档案');
+  let employer;
   for (const [i, [section, title, subtitle, time, points]] of data.entries()) {
     const file = path.join(dir, i + 1 + ' ' + title + '.md');
     const projectInfo =
@@ -119,9 +120,21 @@ export async function demo(ctx) {
           '# ' +
           title +
           '\n\n虚构演示材料，所有人物、项目和数字均为示例。\n\n' +
-          materialBlock({ section, title, subtitle, time, points, selected: true }),
+          materialBlock({
+            section: i === 4 ? '个人作品' : section,
+            title,
+            subtitle,
+            time,
+            points,
+            selected: true,
+            parent: i === 2 || i === 3 ? employer : undefined,
+          }),
         { exclusive: true },
       );
+    if (i === 1) {
+      const job = (await library(ctx)).notes.find((n) => n.rel === '示例档案/' + path.basename(file));
+      if (job?.card?.section === '工作经历') employer = { id: job.id, rev: job.cardRev };
+    }
   }
   for (const [i, title, text, topic] of demoMethods) {
     const group = methodGroups[i];
@@ -138,6 +151,7 @@ export async function demo(ctx) {
     years: 3,
     degree: '本科',
     showContact: true,
+    standaloneProjects: false,
   };
   await saveWorkspace(ctx, w);
   await saveJobs(ctx, parseJobs(await fs.readFile(new URL('./jobs.csv', import.meta.url), 'utf8')));

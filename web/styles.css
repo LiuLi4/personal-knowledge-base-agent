@@ -505,6 +505,38 @@ label.check {
 .source-item.off .abstract {
   display: none;
 }
+.source-item.nested-project {
+  margin-left: 20px;
+  border-inline-start: 3px solid #b2d4ce;
+  padding: 10px 12px;
+}
+.owner-line {
+  font-size: 12px;
+  color: var(--accent);
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-bottom: 3px;
+  overflow-wrap: anywhere;
+}
+.owner-line svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.project-hint {
+  font-size: 12px;
+  color: #80511d;
+  margin-top: 5px;
+}
+#owner-picker .tiny {
+  margin-top: 6px;
+  line-height: 1.55;
+}
+#owner-picker select {
+  min-width: 0;
+  width: 100%;
+}
 .source-item .icon {
   padding: 4px;
 }

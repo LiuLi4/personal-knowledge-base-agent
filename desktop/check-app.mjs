@@ -66,6 +66,7 @@ export async function checkApp(binary) {
     await page.waitForSelector('.paper canvas');
     await page.waitForSelector('[data-action=download]:enabled');
     assert.equal(await page.locator('[data-card]:checked').count(), 7);
+    assert.equal(await page.locator('.nested-project [data-card]:checked').count(), 2);
     assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
     await page.locator('[data-action=import]').first().click();
     const bytes = await page.evaluate(async () => {
@@ -81,6 +82,8 @@ export async function checkApp(binary) {
       .locator('#doc-file')
       .setInputFiles({ name: '示例.pdf', mimeType: 'application/pdf', buffer: Buffer.from(bytes) });
     await page.waitForFunction(() => document.querySelector('#raw').value.includes('林知远'));
+    const resume = (await page.locator('#raw').inputValue()).replace(/\s+/g, '');
+    assert(!resume.includes('项目经历') && resume.includes('林间问答') && resume.includes('纸桥协作台'));
     await page.locator('dialog [data-action=close]').first().click();
     for (const view of ['library', 'jobs', 'ip', 'sync', 'reach', 'resume']) {
       await page.locator('[data-view=' + view + ']').click();

@@ -53,7 +53,15 @@ try {
   const [download] = await Promise.all([p.waitForEvent('download'), act('download')]);
   const saved = await fs.readFile(await download.path());
   assert.equal(hash(bytes), hash(saved));
-  assert((await extract('resume.pdf', saved)).text.includes('林知远'));
+  const preview = (await extract('resume.pdf', saved)).text.replace(/\s+/g, '');
+  assert(preview.includes('林知远'));
+  assert(!preview.includes('项目经历'));
+  assert(preview.indexOf('工作经历') < preview.indexOf('林间问答'));
+  assert(preview.includes('纸桥协作台'));
+  assert.equal(await p.locator('.nested-project input:checked').count(), 2);
+  await act('edit-card', p.locator('.nested-project').first());
+  assert((await p.locator('#project-owner option:checked').innerText()).includes('云杉信息技术工作室'));
+  await act('close');
   const original = hash(bytes);
   await p.locator('input[data-card]').last().uncheck();
   await ready();
@@ -92,6 +100,18 @@ try {
   await ready();
   assert.equal(await p.locator('input[data-card]:checked').count(), 6);
   console.log('✓ 简历版本恢复选材，中文文案能搜索和复制');
+  await p.locator('input[aria-label="选择云杉信息技术工作室"]').uncheck();
+  await ready();
+  assert.equal(await p.locator('.nested-project input:disabled').count(), 2);
+  assert(!(await extract('resume.pdf', bytes)).text.replace(/\s+/g, '').includes('林间问答'));
+  await act('versions');
+  await Promise.all([
+    p.waitForResponse((r) => r.url().endsWith('/api/pdf') && r.ok()),
+    act('version-use'),
+  ]);
+  await ready();
+  assert.equal(await p.locator('.nested-project input:checked').count(), 2);
+  console.log('✓ 项目跟随所属经历取消，简历版本恢复关联');
   await view('library');
   await has('.note-list article');
   await act('import');
@@ -154,17 +174,24 @@ try {
   await act('import');
   await p.fill(
     '#raw',
-    '示例使用者\n工作经历\n云朵图书社 | 后端研发 2021.04 - 2023.02\n开发图书检索服务\n教育背景\n星云大学\n计算机科学专业',
+    '示例使用者\n工作经历\n云朵图书社 | 后端研发 2021.04 - 2023.02\n开发图书检索服务\n教育背景\n星云大学\n计算机科学专业\n工作期间主要项目经历\n### 借阅查询服务\n实现分馆过滤。',
   );
   await act('split');
   await has('#take-1');
   await p.uncheck('#take-1');
+  await p.selectOption('#owner-2', 'draft-0');
   await p.check('#split-include');
   await act('split-store');
   await ready();
-  assert.equal(await p.locator('input[data-card]:checked').count(), 7);
-  assert((await extract('resume.pdf', bytes)).text.includes('云朵图书社'));
-  assert(!(await extract('resume.pdf', bytes)).text.includes('星云大学'));
+  assert.equal(await p.locator('input[data-card]:checked').count(), 8);
+  const imported = (await extract('resume.pdf', bytes)).text.replace(/\s+/g, '');
+  assert(imported.includes('云朵图书社') && imported.includes('借阅查询服务'));
+  assert(!imported.includes('星云大学') && !imported.includes('项目经历'));
+  assert(
+    (await p.locator('.nested-project').filter({ hasText: '借阅查询服务' }).innerText()).includes(
+      '云朵图书社',
+    ),
+  );
   console.log('✓ 整份简历分段核对、只保存已选片段、自动更新 PDF');
   await view('library');
   await act('organize');

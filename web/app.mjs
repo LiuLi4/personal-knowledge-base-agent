@@ -1,6 +1,7 @@
 import { libraryUi } from '/library.mjs';
 import { readerBody } from '/reader.mjs';
 import { reachUi } from '/reach.mjs';
+import { canOwnProject, placement, projectSection, reconcileProjects } from '/placement.mjs';
 import * as pdfjs from '/pdf.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.mjs';
 const desktop = window.pkbDesktop;
@@ -46,6 +47,7 @@ const sections = [
   '研究成果',
   '个人作品',
 ];
+const materialTypes = sections.map((s) => (s === projectSection ? [s, '项目素材'] : s));
 const glyph = [
   'user-round',
   'briefcase-business',
@@ -184,29 +186,35 @@ function studio() {
 function materials() {
   if (!$('#materials')) return;
   $('#counter').innerHTML = badge(count() + ' / ' + state.cards.length + ' 已选', 'green');
-  const visible = state.cards.filter(
+  const { ordered, parents, blocked } = placement(state.cards, state.profile);
+  const groupFor = (c) => parents.get(c)?.section || c.section;
+  const visible = ordered.filter(
     (c) =>
       (!step.active || c.selected) &&
-      [c.title, c.subtitle, c.section, ...c.points]
+      [c.title, c.subtitle, c.section, parents.get(c)?.title, ...c.points]
         .join(' ')
         .toLowerCase()
         .includes(step.q.toLowerCase()),
   );
-  const groups = [...new Set(visible.map((c) => c.section))];
+  const groups = [...new Set(visible.map(groupFor))];
   $('#materials').innerHTML =
     groups
       .map((group) => {
-        const list = visible.filter((c) => c.section === group);
+        const list = visible.filter((c) => groupFor(c) === group);
+        const label =
+          group === projectSection && !state.profile.standaloneProjects ? '未关联的项目素材' : group;
         return (
-          `<div class="group-title">${ic(glyph[sections.indexOf(group)] || 'file')}<h3>${esc(group)}</h3><span>${list.filter((c) => c.selected).length} / ${list.length}</span><div class="grow"></div>${iconBtn('add-card', 'plus', '添加' + group, group)}</div>` +
+          `<div class="group-title">${ic(glyph[sections.indexOf(group)] || 'file')}<h3>${esc(label)}</h3><span>${list.filter((c) => c.selected).length} / ${list.length}</span><div class="grow"></div>${iconBtn('add-card', 'plus', '添加' + label, group)}</div>` +
           list
             .map(
               (c) => `
-      <div class="source-item ${c.selected ? '' : 'off'}">
-      <input type="checkbox" aria-label="选择${esc(c.title)}" data-card="${c.id}" ${c.selected ? 'checked' : ''} ${c.stale ? 'disabled' : ''}>
+      <div class="source-item ${c.selected ? '' : 'off'} ${parents.has(c) ? 'nested-project' : ''}">
+      <input type="checkbox" aria-label="选择${esc(c.title)}" data-card="${c.id}" ${c.selected ? 'checked' : ''} ${c.stale || blocked.has(c) ? 'disabled' : ''}>
       <div class="grow">
+        ${parents.has(c) ? '<div class="owner-line">' + ic('corner-down-right') + esc(parents.get(c).title) + '</div>' : ''}
         <div class="between"><h3>${esc(c.title)}</h3><div class="tools">${iconBtn('edit-card', 'pencil', '编辑选材', c.id)}${iconBtn('more', 'ellipsis', '移动与恢复', c.id)}</div></div>
         <div class="details">${esc([c.subtitle, c.time].filter(Boolean).join(' · '))}</div>
+        ${blocked.has(c) ? '<div class="project-hint">' + esc(blocked.get(c)) + '</div>' : ''}
         <div class="abstract">${esc(c.points.join(' '))}</div>
         <div class="between">${btn('note', '查看依据', 'file-text', 'linklike', c.id)}${c.stale ? btn('adopt', '核对新版', 'refresh-cw', 'ghost compact', c.id) : c.modified ? badge('已调整') : ''}</div>
       </div></div>`,
@@ -235,6 +243,8 @@ function downloadState(off) {
   if (b) b.disabled = off || !count();
 }
 async function save() {
+  const removed = reconcileProjects(state.cards, state.profile);
+  if (removed) toast('已同步取消 ' + removed + ' 个项目的选用，知识库原文保留');
   const data = structuredClone({ profile: state.profile, cards: state.cards });
   dirty = true;
   downloadState(true);
@@ -375,17 +385,48 @@ async function openVersions() {
     ack('version-save', '保存当前版本', 'archive'),
   );
 }
+function ownerPicker(sectionId, item = {}) {
+  const owners = state.cards.filter((c) => c.id !== item.id && canOwnProject(c));
+  const verified = owners.find((c) => c.id === item.parent?.id && c.rev === item.parent?.rev);
+  const missing = item.parent && !verified;
+  const choices = [
+    ...(missing ? [['review', '原经历已变动，请重新选择']] : []),
+    ['', state.profile.standaloneProjects ? '无关联 · 单独展示' : '暂不关联 · 仅保留素材'],
+    ...owners.map((c) => [c.id, [c.title, c.subtitle, c.time].filter(Boolean).join(' · ')]),
+  ];
+  const update = () => {
+    $('#owner-picker').hidden = value(sectionId) !== projectSection;
+  };
+  const el = document.createElement('div');
+  el.id = 'owner-picker';
+  el.innerHTML = `<label class="field">所属经历${select('project-owner', choices, missing ? 'review' : verified?.id || '')}</label>
+     <div class="tiny">选择工作、实习或教育经历，项目将显示在对应条目下。取消勾选该经历时，关联项目也会取消勾选。</div>`;
+  $('#' + sectionId)
+    .closest('label')
+    .after(el);
+  $('#' + sectionId).addEventListener('change', update);
+  update();
+}
+function chosenParent(section) {
+  if (section !== projectSection) return null;
+  const id = value('project-owner');
+  if (!id) return null;
+  const owner = sourceCard(id);
+  if (!canOwnProject(owner)) throw Error('请核对项目的所属经历');
+  return { id: owner.id, rev: owner.rev };
+}
 function editCard(c) {
   pendingNote = c;
   modal(
     '编辑简历选材',
     field('标题', 'card-title', c.title) +
-      `<label class="field">简历板块${select('card-section', sections, c.section)}</label><div class="formgrid">${field('职责或专业', 'card-sub', c.subtitle)}${field('起止时间', 'card-time', c.time)}</div>` +
+      `<label class="field">选材类型${select('card-section', materialTypes, c.section)}</label><div class="formgrid">${field('职责或专业', 'card-sub', c.subtitle)}${field('起止时间', 'card-time', c.time)}</div>` +
       area('要点 · 每行一条', 'card-points', c.points.join('\n'), '', 6) +
       check('加入当前简历', 'card-selected', c.selected) +
       `<p class="hint">仅调整简历表述。可通过“查看依据”回到知识库原文。</p>`,
     btn('ai-card', 'Codex 润色', 'sparkles', 'ghost') + ack('save-card', '保存选材'),
   );
+  ownerPicker('card-section', c);
 }
 function cardFields() {
   const points = value('card-points')
@@ -400,6 +441,7 @@ function cardFields() {
     time: value('card-time'),
     points,
     section: value('card-section'),
+    parent: chosenParent(value('card-section')),
     selected: checked('card-selected'),
   };
 }
@@ -438,7 +480,7 @@ function openAttach() {
   modal(
     '从笔记提取求职选材',
     field('标题', 'card-title', n.title) +
-      `<label class="field">简历板块${select('card-section', sections, '项目经历')}</label><div class="formgrid">${field('角色', 'card-sub')}${field('时间', 'card-time')}</div>` +
+      `<label class="field">选材类型${select('card-section', materialTypes, projectSection)}</label><div class="formgrid">${field('角色', 'card-sub')}${field('时间', 'card-time')}</div>` +
       area(
         '核对后每行保留一个要点',
         'card-points',
@@ -453,6 +495,7 @@ function openAttach() {
       '<p class="hint">会在这篇 Markdown 末尾追加选材并备份原笔记。保存后默认未勾选。</p>',
     ack('attach-save', '写入笔记'),
   );
+  ownerPicker('card-section');
 }
 function importForm(input = {}) {
   pendingForm = input;
@@ -466,11 +509,12 @@ function importForm(input = {}) {
     <p class="tiny" id="file-status">上限 12 MB。只选自己有权使用的材料，无法解析的扫描件请粘贴文字。</p>
     ${area('正文 · 可直接粘贴', 'raw', input.text, isSocial ? '账号定位、代表作品、发布日期、本人贡献与反馈' : '粘贴简历、博客、项目复盘或学习记录…', 6)}
     <div class="row wrap">${btn('rules', '本地提取要点', 'list-filter', 'outline compact')}${btn('split', '按简历板块拆分', 'split', 'outline compact')}${btn('ai-import', '用 Codex 整理', 'sparkles', 'ghost compact')}</div>
-    <label class="field">写入简历素材库的板块${select('imp-section', [['', '只记笔记'], ...sections], input.section || '')}</label>
+    <label class="field">选材类型${select('imp-section', [['', '只记笔记'], ...materialTypes], input.section || '')}</label>
     ${area('求职要点 · 每行一条，核对后再写入', 'imp-points', input.points?.join('\n'), '提取后可手动调整，笔记原文与要点分开保留', 3)}
     <div class="hint">本机保存为待核 Markdown。新的简历选材默认关闭，勾选后才进入 PDF。公开链接会去除查询参数。</div>`,
     ack('store', '保存到知识库'),
   );
+  ownerPicker('imp-section', input);
   $('#doc-file').onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -500,8 +544,9 @@ function reviewSections(form, result) {
   const body = result.drafts
     .map(
       (item, i) => `<section class="split-entry stack">
-    <div class="between">${check('保留第 ' + (i + 1) + ' 段', 'take-' + i, true)}${select('section-' + i, sections, item.section)}</div>
+    <div class="between">${check('保留第 ' + (i + 1) + ' 段', 'take-' + i, true)}${select('section-' + i, materialTypes, item.section)}</div>
     ${field('标题', 'title-' + i, item.title)}
+    <div id="owner-slot-${i}"></div>
     <div class="formgrid">${field('职位或角色', 'subtitle-' + i, item.subtitle)}${field('时间', 'time-' + i, item.time)}</div>
     ${area('简历要点 · 每行一条', 'points-' + i, item.points.join('\n'), '', 3)}
     ${item.more ? '<p class="hint warn">要点暂取前 12 条，其余内容仍在下方原文。</p>' : ''}
@@ -517,6 +562,34 @@ function reviewSections(form, result) {
     btn('split-back', '返回原文') + btn('split-store', '保存所选段落', 'check', 'primary'),
   );
   $('.dialog-body').scrollTop = 0;
+  const updateOwners = () => {
+    const choices = [
+      ['', state.profile.standaloneProjects ? '无关联 · 单独展示' : '暂不关联 · 仅保留素材'],
+      ...result.drafts.flatMap((_, i) =>
+        checked('take-' + i) && canOwnProject({ section: value('section-' + i) })
+          ? [['draft-' + i, '第 ' + (i + 1) + ' 段 · ' + value('title-' + i)]]
+          : [],
+      ),
+      ...state.cards
+        .filter(canOwnProject)
+        .map((c) => [c.id, [c.title, c.subtitle, c.time].filter(Boolean).join(' · ')]),
+    ];
+    result.drafts.forEach((_, i) => {
+      const slot = $('#owner-slot-' + i);
+      const id = 'owner-' + i;
+      const prior = $('#' + id)?.value || '';
+      slot.hidden = value('section-' + i) !== projectSection;
+      if (prior && !choices.some(([key]) => key === prior))
+        choices.push([prior, '所属经历已取消，请重新选择']);
+      slot.innerHTML = slot.hidden
+        ? ''
+        : '<label class="field">所属经历' + select(id, choices, prior) + '</label>';
+    });
+  };
+  $('.dialog-body').addEventListener('change', (e) => {
+    if (/^(take|section|title)-/.test(e.target.id)) updateOwners();
+  });
+  updateOwners();
 }
 const fileData = (file) =>
   new Promise((ok, bad) => {
@@ -532,6 +605,7 @@ function formData() {
     text: value('raw'),
     url: value('url'),
     section: value('imp-section'),
+    parent: chosenParent(value('imp-section')),
     points: value('imp-points').split('\n').filter(Boolean),
   };
 }
@@ -949,7 +1023,9 @@ async function action(name, id) {
           p.font,
         )}</label>
         <label class="field">正文字号${select('size', [10, 10.5, 11, 11.5, 12, 12.5, 13], p.fontSize)}</label></div>
-        ${check('优先一页 · 自动微调字号与行距', 'compact', p.compact)}<p class="hint">以 A4 生成。单页容纳不下时保留全部文字，自动分页。</p>`,
+        ${check('优先一页 · 自动微调字号与行距', 'compact', p.compact)}<p class="hint">以 A4 生成。单页容纳不下时保留全部文字，自动分页。</p>
+        ${check('单列未关联的项目', 'standalone-projects', p.standaloneProjects)}
+        <p class="hint">关闭后，未关联的项目将取消勾选，简历中不再单列「项目经历」。已关联的项目始终跟随所属经历。</p>`,
         ack('save-style', '应用样式'),
       );
     }
@@ -960,6 +1036,7 @@ async function action(name, id) {
         font: value('font'),
         fontSize: Number(value('size')),
         compact: checked('compact'),
+        standaloneProjects: checked('standalone-projects'),
       });
       dialog.close();
       return save();
@@ -967,6 +1044,10 @@ async function action(name, id) {
       return editCard(c);
     case 'save-card': {
       const data = cardFields();
+      if (data.selected && data.section === projectSection) {
+        const reason = placement([...state.cards, data], state.profile).blocked.get(data);
+        if (reason) throw Error(reason + '，或取消「加入当前简历」');
+      }
       if (pendingNote.stale) pendingNote.stale = false;
       Object.assign(pendingNote, data);
       dialog.close();
@@ -986,7 +1067,11 @@ async function action(name, id) {
         idx = list.indexOf(pendingNote),
         direction = name === 'up' ? -1 : 1;
       let to = idx + direction;
-      while (list[to] && list[to].section !== pendingNote.section) to += direction;
+      while (
+        list[to] &&
+        (list[to].section !== pendingNote.section || list[to].parent?.id !== pendingNote.parent?.id)
+      )
+        to += direction;
       if (!list[to]) throw Error('已到该板块边界');
       [list[idx], list[to]] = [list[to], list[idx]];
       dialog.close();
@@ -997,7 +1082,7 @@ async function action(name, id) {
       return editCard(c);
     case 'reset-card': {
       const note = await api('note', { id: pendingNote.id });
-      Object.assign(pendingNote, note.card, {
+      Object.assign(pendingNote, { parent: null }, note.card, {
         selected: false,
         stale: false,
         modified: false,
@@ -1109,12 +1194,26 @@ async function action(name, id) {
     case 'split-back':
       return importForm(divided.form);
     case 'split-store': {
+      const kept = divided.items.map((_, i) => i).filter((i) => checked('take-' + i));
+      const attribution = (i) => {
+        const choice = $('#owner-' + i)?.value;
+        if (!choice) return {};
+        if (choice.startsWith('draft-')) {
+          const parentIndex = kept.indexOf(Number(choice.slice(6)));
+          if (parentIndex < 0) throw Error('请重新选择第 ' + (i + 1) + ' 段的所属经历');
+          return { parentIndex };
+        }
+        const parent = sourceCard(choice);
+        if (!canOwnProject(parent)) throw Error('请重新核对所属经历');
+        return { parent: { id: parent.id, rev: parent.rev } };
+      };
       const items = divided.items.flatMap((d, i) =>
         checked('take-' + i)
           ? [
               {
                 title: value('title-' + i),
                 section: value('section-' + i),
+                ...attribution(i),
                 subtitle: value('subtitle-' + i),
                 time: value('time-' + i),
                 points: value('points-' + i)
@@ -1141,7 +1240,14 @@ async function action(name, id) {
       step.folder = '';
       step.view = include ? 'resume' : 'library';
       await refresh(false);
-      toast('新增 ' + result.created + ' 篇笔记，已略过 ' + result.duplicates + ' 篇重复内容');
+      toast(
+        '新增 ' +
+          result.created +
+          ' 篇笔记，略过 ' +
+          result.duplicates +
+          ' 篇重复内容' +
+          (result.pending ? '，另有 ' + result.pending + ' 项需核对所属经历后再勾选' : ''),
+      );
       return;
     }
     case 'rules': {
@@ -1158,7 +1264,9 @@ async function action(name, id) {
       const r = await api('note-add', {
         ...f,
         category: f.source,
-        card: f.section ? { section: f.section, title: f.title, points: f.points } : null,
+        card: f.section
+          ? { section: f.section, parent: f.parent, title: f.title, points: f.points }
+          : null,
       });
       dialog.close();
       step.q = '';

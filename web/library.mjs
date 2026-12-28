@@ -1,4 +1,5 @@
 import { readMarkdown } from '/reader.mjs';
+import { placement, projectSection } from '/placement.mjs';
 
 const categoryIcons = [
   [/方法库|科研与办事/, 'book-open-check'],
@@ -85,6 +86,9 @@ export function libraryUi(ui) {
   }
   function shelf(ip = false) {
     const state = get();
+    const cards = new Map(state.cards.map((c) => [c.id, c]));
+    const { parents, included } = placement(state.cards, state.profile);
+    const ownerOf = (n) => parents.get(cards.get(n.id));
     const totalProjects = state.notes.filter((n) => n.projectGroup).length;
     if (ip || step.folder) projects = false;
     clearTimeout(timer);
@@ -188,7 +192,10 @@ export function libraryUi(ui) {
           (!step.folder || n.rel.startsWith(step.folder + '/')) &&
           (!term ||
             hits?.has(n.id) ||
-            [n.title, n.snippet, n.rel, n.code, n.category].join(' ').toLowerCase().includes(term)),
+            [n.title, n.snippet, n.rel, n.code, n.category, ownerOf(n)?.title]
+              .join(' ')
+              .toLowerCase()
+              .includes(term)),
       );
       const order = ['重点项目', '工作项目', '个人探索', '项目记录'];
       const rows = projects
@@ -241,13 +248,27 @@ export function libraryUi(ui) {
               .replace(/\|(?:[-:\s|]{3,})\|/g, ' · ')
               .replace(/\s{2,}/g, ' ')
               .trim();
-            if (projects)
+            if (projects) {
+              const owner = ownerOf(n);
+              const card = cards.get(n.id);
+              const inResume = card && included(card);
+              const use = inResume
+                ? '已选入 · ' + (owner?.section || card.section)
+                : card?.parent && !owner
+                  ? '归属待核'
+                  : card?.section === projectSection && !owner
+                    ? '未关联经历'
+                    : n.prepared
+                      ? '备选素材'
+                      : '仅作记录';
               return `<article class="shelf-row project-card">
-          <div class="project-meta">${badge(n.projectGroup, n.projectGroup === '重点项目' ? 'green' : '')}<small>${n.prepared ? '已提取选材' : '仅作记录'}</small></div>
+          <div class="project-meta">${badge(n.projectGroup, n.projectGroup === '重点项目' ? 'green' : '')}<small>${esc(use)}</small></div>
           <h3><button data-action="note" data-id="${esc(n.id)}">${esc(n.title)}${ic('arrow-up-right')}</button></h3>
+          ${owner ? btn('note', owner.title, 'corner-down-right', 'owner-link', owner.id) : ''}
           <p>${esc(desc || '打开项目记录查看详情。')}</p>
           <div class="project-state">${ic(n.pending ? 'circle-dashed' : 'file-text')}<span>${esc(n.status || sub || '根目录')}</span></div>
         </article>`;
+            }
             const mark = n.method ? 'book-open' : n.prepared ? 'file-check-2' : 'file-text';
             return `<article class="shelf-row">
           <div class="note-symbol ${n.method ? 'is-method' : ''}">${ic(mark)}</div>

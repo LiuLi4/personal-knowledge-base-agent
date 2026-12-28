@@ -108,7 +108,10 @@ try {
   await p.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('已保存'));
   const file = await fs.readFile(target);
   assert.equal(hash(file), await p.evaluate(() => window.__previewDigest));
-  assert((await extract('saved.pdf', file)).text.includes('林知远'));
+  const documentText = (await extract('saved.pdf', file)).text.replace(/\s+/g, '');
+  assert(documentText.includes('林知远'));
+  assert(!documentText.includes('项目经历') && documentText.includes('纸桥协作台'));
+  assert.equal(await p.locator('.nested-project input:checked').count(), 2);
   await p.locator('[data-card]').last().uncheck();
   await ready();
   assert.notEqual(await p.evaluate(() => window.__previewDigest), hash(file));

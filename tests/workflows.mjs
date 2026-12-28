@@ -88,7 +88,12 @@ try {
     section = delivery + '/版本交付';
   await act('projects');
   assert.equal(await p.locator('.project-card').count(), 3);
+  assert.equal(await p.locator('.project-card .owner-link').count(), 2);
   await shot('projects');
+  await p.locator('.project-card .owner-link').first().click();
+  await p.waitForSelector('.doc-body');
+  assert((await p.locator('dialog').innerText()).includes('云杉信息技术工作室'));
+  await p.locator('dialog [data-action=close]').first().click();
   await p.locator('[data-project="重点项目"]').click();
   assert.equal(await p.locator('.project-card').count(), 1);
   assert.match(await p.locator('.project-card').innerText(), /负责检索与评估/);
