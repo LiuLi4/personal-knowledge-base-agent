@@ -1,0 +1,67 @@
+.resume-check {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.resume-check [hidden] {
+  display: none;
+}
+.rc-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface);
+  border-radius: 10px;
+}
+.rc-switch button {
+  padding: 7px 4px;
+  color: var(--muted);
+}
+.rc-switch button[aria-pressed='true'] {
+  background: white;
+  box-shadow: 0 1px 4px #2038331c;
+  color: var(--dark);
+  font-weight: 630;
+}
+.resume-check ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.rc-row > div {
+  min-width: 0;
+}
+.rc-row p {
+  color: #50606a;
+  margin-top: 2px;
+}
+.resume-check section > p,
+#rc-match label,
+#rc-results p.tiny,
+#rc-results h3 {
+  margin-top: 12px;
+}
+#rc-results h3 {
+  font-size: 14px;
+}
+.rc-summary {
+  color: var(--dark);
+  font-weight: 560;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+.rc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}

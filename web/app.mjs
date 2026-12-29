@@ -1,3 +1,5 @@
+import { tagsFor } from '/job-tags.mjs';
+import { openResumeCheck } from '/resume-check.mjs';
 import { libraryUi } from '/library.mjs';
 import { readerBody } from '/reader.mjs';
 import { reachUi } from '/reach.mjs';
@@ -67,6 +69,7 @@ const step = {
   q: '',
   active: false,
   zoom: 1,
+  wholePage: false,
   offset: 0,
 };
 const supplied = new URLSearchParams(location.hash.slice(1)).get('session');
@@ -162,6 +165,17 @@ async function refresh(keep = true) {
   if ($('.source-scroll')) $('.source-scroll').scrollTop = y;
   icons();
 }
+const fontSizes = Array.from({ length: 11 }, (_, i) => 8 + i / 2).map((n) => [n, n + ' pt']);
+function fitControls() {
+  const p = state.profile;
+  const control = $('[data-action="one-page"]');
+  if (!control) return;
+  control.setAttribute('aria-pressed', String(p.onePage));
+  control.title = p.onePage ? '退出一页排版，恢复原分页方式' : '自动调整留白、行距和字号，保留全部选材';
+  $('#quick-size').value = String(p.fontSize);
+  $('#fit-report').textContent = '';
+  $('#pages').textContent = '';
+}
 function studio() {
   const p = state.profile;
   main.innerHTML = `<div class="studio">
@@ -176,9 +190,16 @@ function studio() {
     <div class="toolbar">${btn('mobile', '选材', 'arrow-left', 'mobile-only compact')}<h2>简历预览</h2><span class="tiny" id="pages"></span>
     <div class="pdfstatus" id="pdfstatus"></div><span class="sep"></span>
     ${iconBtn('out', 'minus', '缩小')}<span class="zoom" id="zoom"></span>${iconBtn('in', 'plus', '放大')}
-    <span class="fit">${iconBtn('fit', 'scan', '适应宽度')}</span><span class="sep"></span>${btn('style', '样式', 'sliders-horizontal', 'outline compact')}
+    <span class="fit">${iconBtn('fit', 'scan', '适应宽度')}${iconBtn('whole-page', 'rectangle-vertical', '查看整页')}</span><span class="sep"></span>${btn('style', '样式', 'sliders-horizontal', 'outline compact')}
     ${btn('download', desktop ? '保存 PDF' : '下载 PDF', 'download', 'primary')}
-    </div><div class="pdfstage" id="stage"><div class="splash">正在生成本机 PDF…</div></div>
+    </div>
+    <div class="fit-tools">
+      <button class="compact one-page" data-action="one-page" aria-pressed="${p.onePage}">${ic('file-check-2')}一页排版</button>
+      <label class="type-size"><span>正文</span>${select('quick-size', fontSizes, p.fontSize)}</label>
+      <span id="fit-report" role="status"></span>
+      ${btn('resume-check', '简历检查', 'list-checks', 'outline compact')}
+    </div>
+    <div class="pdfstage" id="stage"><div class="splash">正在生成本机 PDF…</div></div>
   </section></div>`;
   materials();
   preparePDF().catch(fail);
@@ -199,12 +220,19 @@ function materials() {
   const groups = [...new Set(visible.map(groupFor))];
   $('#materials').innerHTML =
     groups
-      .map((group) => {
+      .map((group, index) => {
         const list = visible.filter((c) => groupFor(c) === group);
+        const move =
+          step.q || step.active
+            ? ''
+            : (index > 0 ? iconBtn('section-up', 'arrow-up', '上移' + group + '板块', group) : '') +
+              (index < groups.length - 1
+                ? iconBtn('section-down', 'arrow-down', '下移' + group + '板块', group)
+                : '');
         const label =
           group === projectSection && !state.profile.standaloneProjects ? '未关联的项目素材' : group;
         return (
-          `<div class="group-title">${ic(glyph[sections.indexOf(group)] || 'file')}<h3>${esc(label)}</h3><span>${list.filter((c) => c.selected).length} / ${list.length}</span><div class="grow"></div>${iconBtn('add-card', 'plus', '添加' + label, group)}</div>` +
+          `<div class="group-title">${ic(glyph[sections.indexOf(group)] || 'file')}<h3>${esc(label)}</h3><span>${list.filter((c) => c.selected).length} / ${list.length}</span><div class="grow"></div>${move}${iconBtn('add-card', 'plus', '添加' + label, group)}</div>` +
           list
             .map(
               (c) => `
@@ -247,6 +275,9 @@ async function save() {
   if (removed) toast('已同步取消 ' + removed + ' 个项目的选用，知识库原文保留');
   const data = structuredClone({ profile: state.profile, cards: state.cards });
   dirty = true;
+  renderId++;
+  paint++;
+  fitControls();
   downloadState(true);
   pdfStatus('保存中');
   const p = saveSerial.then(async () => {
@@ -275,6 +306,7 @@ async function save() {
 async function preparePDF() {
   if (!$('#stage')) return;
   const seq = ++renderId;
+  fitControls();
   downloadState(true);
   pdfStatus('生成中');
   try {
@@ -289,24 +321,44 @@ async function preparePDF() {
       await doc.destroy();
       return;
     }
-    await pdfDoc?.destroy();
+    if (state.profile.onePage && doc.numPages !== 1) {
+      await doc.destroy();
+      throw Error('实际 PDF 超出一页，请减少选材或改用自动分页。');
+    }
+    const previous = pdfDoc;
     pdfDoc = doc;
+    previous?.destroy().catch(() => {});
     pdfData = file;
     currentPDF = r.headers.get('X-PDF-ID');
     $('#pages').textContent = doc.numPages + ' 页';
     await renderDocument();
-    const fit = r.headers.get('X-Fit-Size');
-    pdfStatus(Number(fit) < state.profile.fontSize ? '已适配 ' + fit + ' pt' : '已同步');
+    if (seq !== renderId || !$('#stage')) return;
+    const fit = Number(r.headers.get('X-Fit-Size'));
+    const fill = Number(r.headers.get('X-Page-Fill'));
+    const report = $('#fit-report');
+    const summary = 'A4 · ' + doc.numPages + ' 页 · 实际 ' + fit + ' pt';
+    const density = doc.numPages === 1 && fill && count() ? ' · 已用 ' + Math.min(fill, 100) + '%' : '';
+    report.innerHTML = esc(summary) + '<span>' + esc(density) + '</span>';
+    report.classList.toggle('warm', fit < 9);
+    report.title = '实际排版 ' + summary + density + (fit < 9 ? '，字号偏小，建议精简选材' : '');
+    pdfStatus(fit < 9 ? '字号偏小' : state.profile.onePage ? '已适配一页' : '已同步');
     downloadState(dirty);
   } catch (e) {
     if (seq !== renderId) return;
     pdfData = null;
-    pdfStatus('生成失败', true);
+    currentPDF = null;
+    paint++;
+    pdfDoc?.destroy().catch(() => {});
+    pdfDoc = null;
+    const tooLong = state.profile.onePage && /超出/.test(e.message);
+    pdfStatus(tooLong ? '一页空间不足' : '生成失败', true);
     if ($('#stage'))
       $('#stage').innerHTML = empty(
-        '暂时无法生成 PDF',
+        tooLong ? '当前内容放不下一页 A4' : '暂时无法生成 PDF',
         e.message,
-        btn('retry', '重新生成', 'refresh-cw', 'outline'),
+        tooLong
+          ? btn('auto-pages', '改用自动分页', 'files', 'primary')
+          : btn('retry', '重新生成', 'refresh-cw', 'outline'),
       );
   }
 }
@@ -316,10 +368,18 @@ async function renderDocument() {
   const stage = $('#stage');
   if (!stage || !pdfDoc || !stage.clientWidth) return;
   const css = getComputedStyle(stage);
-  const width = Math.round(
-    Math.min(840, stage.clientWidth - parseFloat(css.paddingRight) - parseFloat(css.paddingLeft)) *
-      step.zoom,
+  const available = Math.min(
+    840,
+    stage.clientWidth - parseFloat(css.paddingRight) - parseFloat(css.paddingLeft),
   );
+  if (step.wholePage) {
+    const height = Math.max(120, stage.clientHeight - 2 * parseFloat(css.paddingTop) - 2);
+    step.zoom = Math.min(1, (height * (210 / 297)) / available);
+  }
+  const width = Math.round(available * step.zoom);
+  const full = $('[data-action="whole-page"]');
+  full?.setAttribute('aria-pressed', String(step.wholePage));
+  stage.classList.toggle('whole-page', step.wholePage);
   $('#zoom').textContent = Math.round(100 * step.zoom) + '%';
   const fragment = document.createDocumentFragment();
   for (let i = 1; i <= Math.min(pdfDoc.numPages, 15); i++) {
@@ -342,7 +402,7 @@ async function renderDocument() {
   if (pdfDoc.numPages > 15) fragment.append('预览前 15 页，下载文件包含全部页面。');
   const y = stage.scrollTop;
   stage.replaceChildren(fragment);
-  stage.scrollTop = y;
+  stage.scrollTop = step.wholePage && pdfDoc.numPages === 1 ? 0 : y;
 }
 let resize;
 window.addEventListener('resize', () => {
@@ -372,7 +432,7 @@ async function openVersions() {
   versionList = await api('versions');
   const render = (v) => `<section class="split-entry">
     <div class="between wrap"><div class="grow"><h3>${esc(v.name)}</h3>
-    <p class="tiny">${esc(v.role || '未指定方向')} · ${v.count} 项 · ${new Date(v.at).toLocaleDateString('zh-CN')}</p></div>
+    <p class="tiny">${esc(v.role || '未指定方向')} · ${v.count} 项 · ${v.onePage ? '一页排版 · ' : ''}${v.fontSize} pt · ${new Date(v.at).toLocaleDateString('zh-CN')}</p></div>
     <div class="row">${v === versionList.previous ? '' : iconBtn('version-confirm', 'trash-2', '移除这个已存版本', v.id)}
     ${btn('version-use', v === versionList.previous ? '恢复' : '使用', 'arrow-up-right', 'outline compact', v.id)}</div></div>
     ${v.changed ? '<p class="hint warn">' + v.changed + ' 篇来源已删除或改动，切换时跳过，需重新核对。</p>' : ''}</section>`;
@@ -415,6 +475,12 @@ function chosenParent(section) {
   if (!canOwnProject(owner)) throw Error('请核对项目的所属经历');
   return { id: owner.id, rev: owner.rev };
 }
+function currentEditableCard() {
+  // A pending save can replace the array while this modal is open.
+  const item = sourceCard(pendingNote?.id);
+  if (!item || item.rev !== pendingNote.rev) throw Error('选材来源已变动，请刷新后核对。');
+  return item;
+}
 function editCard(c) {
   pendingNote = c;
   modal(
@@ -429,6 +495,12 @@ function editCard(c) {
   ownerPicker('card-section', c);
 }
 function cardFields() {
+  if (
+    value('card-title').length > 112 ||
+    value('card-sub').length > 88 ||
+    value('card-time').length > 48
+  )
+    throw Error('标题最多 112 字，职责或专业最多 88 字，起止时间最多 48 字。');
   const points = value('card-points')
     .split('\n')
     .map((p) => p.trim())
@@ -466,10 +538,11 @@ async function openNote(id, how = 'open') {
       (n.card ? '<p class="hint">本篇已有求职选材。简历工作台中的表述可单独调整。</p>' : ''),
     (noteStack.length ? btn('note-back', '返回上篇', 'arrow-left', 'outline') : '') +
       `<a class="btn ${n.method ? 'read-original' : ''}" href="${esc(n.uri)}">${ic('external-link')}Obsidian</a>` +
+      (n.practice ? btn('practice-edit', '更新进展', 'history', 'outline', id) : '') +
       btn('ai-note', 'Codex 整理', 'sparkles', 'ghost') +
       (n.card
         ? btn('edit-card', '编辑简历选材', 'pencil', 'primary', id)
-        : can && !n.method
+        : can && (!n.method || n.practice)
           ? btn('attach', '提取选材', 'plus', 'primary', id)
           : btn('close', '完成', '', 'primary')),
   );
@@ -480,19 +553,23 @@ function openAttach() {
   modal(
     '从笔记提取求职选材',
     field('标题', 'card-title', n.title) +
-      `<label class="field">选材类型${select('card-section', materialTypes, projectSection)}</label><div class="formgrid">${field('角色', 'card-sub')}${field('时间', 'card-time')}</div>` +
+      `<label class="field">选材类型${select('card-section', materialTypes, n.practice?.section || projectSection)}</label><div class="formgrid">${field('角色', 'card-sub')}${field('时间', 'card-time')}</div>` +
       area(
         '核对后每行保留一个要点',
         'card-points',
-        n.text
-          .split('\n')
-          .filter((s) => s.length > 10 && !s.startsWith('#'))
-          .slice(0, 3)
-          .join('\n'),
+        n.practice
+          ? ''
+          : n.text
+              .split('\n')
+              .filter((s) => s.length > 10 && !s.startsWith('#'))
+              .slice(0, 3)
+              .join('\n'),
         '',
         6,
       ) +
-      '<p class="hint">会在这篇 Markdown 末尾追加选材并备份原笔记。保存后默认未勾选。</p>',
+      '<p class="hint">' +
+      (n.practice ? '请只写本人验证过的做法或成果。阅读、收藏和 Fork 不代表贡献。' : '') +
+      '会在这篇 Markdown 末尾追加选材并备份原笔记。保存后默认未勾选。</p>',
     ack('attach-save', '写入笔记'),
   );
   ownerPicker('card-section');
@@ -863,6 +940,7 @@ async function labSettings() {
 }
 async function action(name, id) {
   const c = sourceCard(id);
+  if (name.startsWith('practice-')) return libraryView.action(name, id);
   if (name.startsWith('reach-') || name === 'go-reach') return reach.action(name, id);
   switch (name) {
     case 'gitlab':
@@ -928,7 +1006,7 @@ async function action(name, id) {
     case 'help':
       return modal(
         '个人知识库agent',
-        `<p>先添加一份材料，保存为 Markdown。在知识库中打开笔记，提取求职选材，在简历工作台勾选后下载。简历的单独编辑不会改动原文。</p>
+        `<p>开源学习、项目探索和常用软件可以在「知识库 → 日常实践」持续记录。在知识库中打开笔记，提取求职选材，在简历工作台勾选后下载。可点「一页排版」将选材放进一张 A4，或用「简历检查」核对内容和目标岗位。简历的单独编辑不会改动原文。</p>
     <p>资料同步先盘点本机目录，再按需选择正文。Codex CLI 仅处理你确认的输入，可能使用联网模型。「公开检索」通过 Agent-Reach 搜索公开资料，核对后再保存。「整理方法」按一份原件一篇笔记保存到方法库。不会自动投递简历或发布作品。</p>
     <div class="hint">${esc(state?.model?.version || '本地服务')} · ${desktop ? '桌面工作台使用本机服务。按快捷键切换工作区或保存 PDF，具体按键见顶部菜单。' : '浏览器仅连接本机服务。请勿分享包含临时密钥的链接。'}</div>`,
       );
@@ -991,19 +1069,38 @@ async function action(name, id) {
       await save();
       dialog.close();
       return refresh();
+    case 'one-page':
+      state.profile.onePage = !state.profile.onePage;
+      step.wholePage = state.profile.onePage;
+      step.zoom = 1;
+      return save();
+    case 'auto-pages':
+      step.wholePage = false;
+      step.zoom = 1;
+      state.profile.onePage = false;
+      state.profile.compact = true;
+      return save();
+    case 'resume-check':
+      return openResumeCheck({ state, modal, placement, btn, esc, tagsFor });
     case 'style': {
       const p = state.profile;
       return modal(
         '简历样式',
-        `<div class="formgrid">
-        <label class="field">排版${select(
-          'layout',
-          [
-            ['modern', '左对齐 · 分栏标题'],
-            ['classic', '居中 · 经典横线'],
-          ],
-          p.layout,
-        )}</label>
+        `<div class="template-list" id="layout" role="radiogroup" aria-label="简历版式" data-tone="${p.accent}">
+        ${[
+          ['modern', '现代'],
+          ['classic', '经典'],
+          ['minimal', '精简'],
+        ]
+          .map(
+            ([layout, label]) => `
+          <label class="template-option">
+          <span class="template-paper ${layout}" aria-hidden="true"><b></b><i></i><em></em><i></i><em></em></span>
+          <span><input type="radio" name="layout" value="${layout}" ${p.layout === layout ? 'checked' : ''}>${label}</span>
+          </label>`,
+          )
+          .join('')}</div>
+        <div class="template-fields">
         <label class="field">主题色${select(
           'accent',
           [
@@ -1022,20 +1119,35 @@ async function action(name, id) {
           ],
           p.font,
         )}</label>
-        <label class="field">正文字号${select('size', [10, 10.5, 11, 11.5, 12, 12.5, 13], p.fontSize)}</label></div>
-        ${check('优先一页 · 自动微调字号与行距', 'compact', p.compact)}<p class="hint">以 A4 生成。单页容纳不下时保留全部文字，自动分页。</p>
+        <label class="field">正文字号${select('size', fontSizes, p.fontSize)}</label></div>
+        <label class="field">A4 分页${select(
+          'pagination',
+          [
+            ['single', '一页排版 · 全部选材放在一页'],
+            ['auto', '自动分页 · 能放下一页时适当紧凑'],
+            ['natural', '自然分页 · 保持指定字号和间距'],
+          ],
+          p.onePage ? 'single' : p.compact ? 'auto' : 'natural',
+        )}</label>
+        <p class="hint">推荐正文 10 pt。一页排版会根据内容调整页边距与行距，必要时将正文缩小至 8 pt。仍然放不下时会提示精简，不会删减文字。</p>
         ${check('单列未关联的项目', 'standalone-projects', p.standaloneProjects)}
         <p class="hint">关闭后，未关联的项目将取消勾选，简历中不再单列「项目经历」。已关联的项目始终跟随所属经历。</p>`,
         ack('save-style', '应用样式'),
       );
     }
     case 'save-style':
+      if ((value('pagination') === 'single') !== state.profile.onePage) {
+        step.wholePage = value('pagination') === 'single';
+        step.zoom = 1;
+      }
       Object.assign(state.profile, {
-        layout: value('layout'),
+        layout: $('#layout input:checked').value,
         accent: value('accent'),
         font: value('font'),
         fontSize: Number(value('size')),
-        compact: checked('compact'),
+        compact:
+          value('pagination') === 'single' ? state.profile.compact : value('pagination') === 'auto',
+        onePage: value('pagination') === 'single',
         standaloneProjects: checked('standalone-projects'),
       });
       dialog.close();
@@ -1048,11 +1160,28 @@ async function action(name, id) {
         const reason = placement([...state.cards, data], state.profile).blocked.get(data);
         if (reason) throw Error(reason + '，或取消「加入当前简历」');
       }
-      if (pendingNote.stale) pendingNote.stale = false;
-      Object.assign(pendingNote, data);
+      Object.assign(currentEditableCard(), data, { stale: false });
       dialog.close();
       materials();
       return save();
+    }
+    case 'section-up':
+    case 'section-down': {
+      const { parents, ordered } = placement(state.cards, state.profile);
+      const group = (card) => parents.get(card)?.section || card.section;
+      const order = [...new Set(ordered.map(group))];
+      const i = order.indexOf(id);
+      const j = i + (name === 'section-up' ? -1 : 1);
+      if (i < 0 || !order[j] || step.q || step.active) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      state.cards.sort((a, b) => order.indexOf(group(a)) - order.indexOf(group(b)));
+      materials();
+      await save();
+      const moved = Array.from(document.querySelectorAll('.group-title button')).find(
+        (el) => el.dataset.id === id,
+      );
+      moved?.closest('.group-title').scrollIntoView({ block: 'nearest' });
+      return;
     }
     case 'more':
       pendingNote = c;
@@ -1064,7 +1193,7 @@ async function action(name, id) {
     case 'up':
     case 'down': {
       const list = state.cards,
-        idx = list.indexOf(pendingNote),
+        idx = list.indexOf(currentEditableCard()),
         direction = name === 'up' ? -1 : 1;
       let to = idx + direction;
       while (
@@ -1082,7 +1211,7 @@ async function action(name, id) {
       return editCard(c);
     case 'reset-card': {
       const note = await api('note', { id: pendingNote.id });
-      Object.assign(pendingNote, { parent: null }, note.card, {
+      Object.assign(currentEditableCard(), { parent: null }, note.card, {
         selected: false,
         stale: false,
         modified: false,
@@ -1450,14 +1579,19 @@ async function action(name, id) {
     }
     case 'retry':
       return dirty ? save() : preparePDF();
+    case 'whole-page':
+      step.wholePage = !step.wholePage;
+      step.zoom = 1;
+      return renderDocument();
     case 'out':
     case 'in':
     case 'fit':
+      step.wholePage = false;
       step.zoom =
-        name === 'fit' ? 1 : Math.min(1.7, Math.max(0.55, step.zoom + (name === 'in' ? 0.1 : -0.1)));
+        name === 'fit' ? 1 : Math.min(1.7, Math.max(0.25, step.zoom + (name === 'in' ? 0.1 : -0.1)));
       return renderDocument();
     case 'download': {
-      if (!pdfData || !count() || dirty) return;
+      if (!pdfData || !count() || dirty || (state.profile.onePage && pdfDoc?.numPages !== 1)) return;
       if (desktop) {
         const saved = await desktop.savePdf(currentPDF);
         if (saved) toast('已保存当前预览的 PDF');
@@ -1514,6 +1648,11 @@ document.addEventListener('change', (e) => {
     const c = sourceCard(el.dataset.card);
     c.selected = el.checked;
     materials();
+    save().catch(() => {});
+  }
+  if (el.id === 'accent' && $('#layout')) $('#layout').dataset.tone = el.value;
+  if (el.id === 'quick-size') {
+    state.profile.fontSize = Number(el.value);
     save().catch(() => {});
   }
   if (el.id === 'chosen') {

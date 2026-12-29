@@ -1242,3 +1242,56 @@ button:disabled svg.lucide-loader-circle {
     padding: 9px;
   }
 }
+
+.practice-summary {
+  margin-bottom: 12px;
+}
+.practice-filter,
+.practice-filter label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.practice-filter {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+#practice-filter {
+  width: auto;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.practice-row .note-meta {
+  flex-wrap: wrap;
+  gap: 4px 9px;
+}
+.practice-row .row-body,
+.practice-editor .field {
+  min-width: 0;
+}
+.practice-row > button {
+  position: relative;
+  align-self: center;
+}
+@media (max-width: 640px) {
+  .practice-summary button {
+    flex-basis: 42%;
+  }
+  .practice-row > button svg {
+    display: none;
+  }
+  .practice-row > button {
+    padding: 7px 4px;
+    font-size: 12px;
+  }
+}
+
+.practice-editor #practice-code {
+  padding: 0;
+}
+#practice-code[open] summary {
+  margin-bottom: 10px;
+}

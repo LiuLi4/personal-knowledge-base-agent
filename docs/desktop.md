@@ -1,6 +1,8 @@
 # Windows 和 Mac 桌面版
 
-[下载安装包](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/tag/v0.3.0)　·　[源代码构建](desktop-build.md)　·　[资料整理规则](guide.md)
+要使用 v0.4.0 的[日常实践、简历检查与一页排版](daily-and-resume.md)，请[从当前源码启动桌面版](../README.md#从源码启动桌面版)。下方已发布的安装包为 v0.3.0，日常使用无需安装 Node.js。
+
+[下载 v0.3.0 安装包](https://github.com/LiuLi4/personal-knowledge-base-agent/releases/tag/v0.3.0)　·　[源代码构建](desktop-build.md)　·　[资料整理规则](guide.md)
 
 ## 选择安装包
 

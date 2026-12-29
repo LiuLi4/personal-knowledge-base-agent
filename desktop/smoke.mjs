@@ -104,6 +104,18 @@ try {
   assert.equal(await p.evaluate(() => window.open('https://example.org/') === null), true);
   await capture('pc-studio');
   console.log('✓ 独立欢迎页、示例数据、沙盒和本机预览');
+  await act('one-page');
+  await visible('[data-action="one-page"][aria-pressed="true"]');
+  await ready();
+  assert.equal(await p.locator('.paper').count(), 1);
+  assert.match(await p.locator('#fit-report').innerText(), /pt/i);
+  await capture('pc-single');
+  await act('resume-check');
+  await visible('dialog[open] .dialog-body');
+  assert((await p.locator('dialog[open] .dialog-body').innerText()).trim());
+  await click('dialog[open] [data-action="close"]');
+  await p.locator('dialog').waitFor({ state: 'hidden' });
+  console.log('✓ 一页 PDF、字号报告和本地简历检查');
   await act('download');
   await p.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('已保存'));
   const file = await fs.readFile(target);

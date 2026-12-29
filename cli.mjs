@@ -40,7 +40,7 @@ const help = `个人知识库agent · 本地工作台
   node cli.mjs gitlab <HTTPS地址> <项目ID或组/项目...>  仅绑定，令牌从 PKB_GITLAB_TOKEN 读取
   node cli.mjs gitlab-off              移除 GitLab 来源配置
   node cli.mjs jobs <网址或本机文件>   抓取一页公开职位或导入 CSV/JSON/文本/HTML
-  node cli.mjs export [新文件.pdf]     导出当前选材，不覆盖现有文件
+  node cli.mjs export [新文件.pdf] [--one-page]  导出当前选材，可选一页排版，不覆盖现有文件
   node cli.mjs organize                在私有库生成导览、求职画像草稿和来源清单
   node cli.mjs doctor                  检查依赖和连接状态
   通用选项 --home <独占私有目录>  --port <端口>  --no-open  --interval <5–1440 分钟>`;
@@ -63,6 +63,7 @@ async function main() {
       vault: { type: 'string' },
       port: { type: 'string' },
       interval: { type: 'string' },
+      'one-page': { type: 'boolean' },
       'no-open': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -215,6 +216,7 @@ async function main() {
       w.cards.some((c) => c.selected),
       '请先在工作台核对并勾选材料',
     );
+    if (v['one-page']) w.profile.onePage = true;
     const { buffer } = await renderPDF(w);
     await atomic(target, buffer, { exclusive: true });
     return console.log('已保存 PDF', target);

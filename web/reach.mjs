@@ -156,7 +156,7 @@ export function reachUi(ui) {
         <h3>${esc(item.title)}</h3>
         <p class="reach-text ${item.reading ? 'reading' : ''}">${esc(item.text || '请打开来源核对内容。')}</p>
         <div class="between wrap result-actions"><div class="row wrap">${href(item.url, '打开来源') + (item.canRead ? btn('reach-read', '读取原文', 'book-open', 'outline compact', item.id) : '')}</div>
-        <div class="row wrap">${data.saved.get(item.id + 'note') ? badge('已收录', 'green') : btn('reach-note', '保存笔记', 'bookmark-plus', 'ghost compact', item.id)}${item.canJob ? (data.saved.get(item.id + 'job') ? badge('已加入岗位', 'green') : btn('reach-job', '加入岗位对照', 'briefcase-business', 'primary compact', item.id)) : ''}</div></div>
+        <div class="row wrap">${item.source === 'GitHub' ? btn('practice-github', '记录学习', 'book-open-check', 'primary compact', item.url) : ''}${data.saved.get(item.id + 'note') ? badge('已收录', 'green') : btn('reach-note', '保存笔记', 'bookmark-plus', 'ghost compact', item.id)}${item.canJob ? (data.saved.get(item.id + 'job') ? badge('已加入岗位', 'green') : btn('reach-job', '加入岗位对照', 'briefcase-business', 'primary compact', item.id)) : ''}</div></div>
       </article>`,
               )
               .join('')

@@ -4,7 +4,13 @@ Windows x64、Apple 芯片 Mac 和 Intel Mac 使用同一个工作台和同一�
 
 ## 准备环境
 
-开发和打包需要 Node.js 22.12 以上与 npm。构建 Mac 安装包需要 macOS 和 Apple 命令行工具。制作 Windows 安装包可以在 Windows x64 或 Mac 上进行。Windows 构建机需要完整版 7-Zip，可以设置 `PKB_7ZIP` 指向 `7z.exe`。构建过程使用系统里的 `curl` 和 `tar`。已打包应用的普通用户无需安装这些开发工具。
+从项目根目录执行命令。桌面开发和打包需要 Node.js 22.12.0 及以上与 npm，两份锁文件要分别安装。若只想运行浏览器版，请看 [Web 快速启动](../README.md#源码快速启动)。
+
+| 任务 | 额外条件 |
+| --- | --- |
+| 运行桌面开发版与桌面测试 | Windows x64 或 Mac，图形桌面，可写缓存目录。首次下载运行库需要 curl 和 GitHub Releases 访问权限 |
+| 构建 Mac 安装包 | macOS 与 Apple 命令行工具。校验使用 `hdiutil`、`codesign`、`lipo` |
+| 构建 Windows x64 安装包 | Windows x64 或 Mac，系统提供 curl、tar。脚本下载 NSIS。Windows 构建机需要完整版 7-Zip，可用 `PKB_7ZIP` 指向 `7z.exe`，Mac 构建机默认下载 7zz |
 
 ```bash
 npm ci --ignore-scripts --omit=optional
@@ -14,7 +20,7 @@ npm run desktop
 
 根目录的可选依赖包含 Codex CLI。省略它不影响桌面版。桌面版优先使用已选择的本机原生程序。需要命令行版的项目内 Codex 依赖时，改用 `npm ci --ignore-scripts`。单独重建应用图标时，在装有 Chrome 或 Edge 的 Mac 上运行 `node desktop/icons.mjs`。
 
-首次使用会下载当前平台对应的 Electron 发行包，并核对固定的 SHA-256。默认下载与中间目录为 `.desktop-build`。可以通过 `PKB_DESKTOP_BUILD` 指定有足够空间的本机工作目录。离线环境可先将 `desktop/runtime.mjs` 中对应的官方压缩文件放入工作目录的 `cache` 子目录。缓存同样需要通过校验。
+首次使用会下载当前平台对应的 Electron 发行包，并核对固定的 SHA-256。默认下载与中间目录为 `.desktop-build`。可以通过 `PKB_DESKTOP_BUILD` 指定有足够空间的本机工作目录。离线环境需先备齐 npm 依赖，并将 [runtime.mjs](../desktop/runtime.mjs) 中目标平台的官方压缩文件放入工作目录的 `cache` 子目录。缓存同样需要通过校验。已有匹配版本的 Electron 时，可用 `PKB_ELECTRON` 指定开发和测试用可执行文件。打包仍会校验目标平台的发行包。
 
 ## 测试
 
@@ -24,7 +30,7 @@ npm run test:desktop
 npm run test:browser
 ```
 
-- 核心测试用合成数据检查 Markdown、选材、版本、岗位、同步、离线文件、锁、跨平台文件名、CLI 路径、令牌隔离和迁移。
+- 核心测试用合成数据检查 Markdown、选材、版本、岗位、同步、离线文件、锁、跨平台文件名、CLI 路径、令牌隔离和迁移。本地仓库测试会调用 `git init -b main`，请先确认 Git 可用。
 - 桌面测试启动真实 Electron 窗口，使用临时用户目录。文件选择和确认对话框由测试提供虚构输入。测试对照 PDF 预览和另存文件的 SHA-256，重新提取中文，修改选材，切换知识库，重启，模拟 GitLab 绑定与断开，最后迁移到新目录。测试不要求真实 GitLab 令牌。
 - 浏览器测试需要已安装的 Chrome 或 Edge，检查原浏览器工作台、PDF、版本、手机布局、导入和岗位筛选。可以用 `PKB_CHROME` 指向本机可执行文件。
 

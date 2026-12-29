@@ -1,3 +1,4 @@
+import { practiceUi } from '/practice.mjs';
 import { readMarkdown } from '/reader.mjs';
 import { placement, projectSection } from '/placement.mjs';
 
@@ -69,6 +70,10 @@ export function libraryUi(ui) {
     get,
     openNote,
   } = ui;
+  const practice = practiceUi(ui);
+  let practices = false,
+    kind = '',
+    stage = '';
   let expanded = new Set(),
     initialized = false,
     filter = 'all',
@@ -81,8 +86,8 @@ export function libraryUi(ui) {
     step.folder = '';
     step.keyword = '';
     shown = 35;
-    projects = false;
-    scope = '';
+    projects = practices = false;
+    kind = stage = scope = '';
   }
   function shelf(ip = false) {
     const state = get();
@@ -90,7 +95,8 @@ export function libraryUi(ui) {
     const { parents, included } = placement(state.cards, state.profile);
     const ownerOf = (n) => parents.get(cards.get(n.id));
     const totalProjects = state.notes.filter((n) => n.projectGroup).length;
-    if (ip || step.folder) projects = false;
+    if (ip || step.folder) projects = practices = false;
+    const types = state.practiceTypes;
     clearTimeout(timer);
     const list = state.notes.filter(
       (n) =>
@@ -119,7 +125,7 @@ export function libraryUi(ui) {
     for (const { path } of trail) expanded.add(path);
     const node = (item, depth = 0) => {
       const open = expanded.has(item.path),
-        selected = !projects && step.folder === item.path,
+        selected = !projects && !practices && step.folder === item.path,
         children = item.children.size > 0;
       return `<div class="branch ${depth ? 'nested' : ''}">
       <div class="tree-line ${selected ? 'current' : ''}">
@@ -132,33 +138,38 @@ export function libraryUi(ui) {
     const quick = ip
       ? btn('go-reach', '搜选题', 'globe', 'outline', 'zhihu') +
         btn('github', 'GitHub 盘点', 'github', 'outline')
-      : (state.canOrganize ? btn('organize', '生成导览', 'list-tree', 'outline') : '') +
-        btn('method', '整理方法', 'book-open-check', 'ghost');
+      : practices
+        ? btn('go-reach', '搜 GitHub', 'github', 'outline', 'github')
+        : (state.canOrganize ? btn('organize', '生成导览', 'list-tree', 'outline') : '') +
+          btn('method', '整理方法', 'book-open-check', 'ghost') +
+          btn('practice-new', '记实践', 'notebook-pen', 'outline');
     main.innerHTML = `<div class="page library-page">${titlebar(
       ip ? '个人 IP' : '知识库',
       ip
         ? '集中管理账号定位、代表作品和选题。'
         : state.vault + ' · ' + list.length + ' 篇 Markdown 笔记',
       quick +
-        btn(
-          'import',
-          ip ? '记录作品' : projects ? '记录项目' : '添加材料',
-          'plus',
-          'primary',
-          ip ? '自媒体账号 / 作品' : projects ? '项目记录' : '',
-        ),
+        (practices
+          ? btn('practice-new', '记实践', 'plus', 'primary')
+          : btn(
+              'import',
+              ip ? '记录作品' : projects ? '记录项目' : '添加材料',
+              'plus',
+              'primary',
+              ip ? '自媒体账号 / 作品' : projects ? '项目记录' : '',
+            )),
     )}
       ${ip ? `<section class="panel ip-strip"><div class="between wrap"><div class="grow"><div class="tiny">个人介绍 · 内部草稿</div><h2>${esc(state.profile.name || '个人品牌')}　${esc(state.profile.role)}</h2><p class="copy mt">${esc(state.cards.find((c) => c.section === '个人简介' && !c.stale)?.points?.[0] || '先保存一个代表作和自己的贡献。')}</p></div>${btn('ip-draft', '撰写账号简介', 'sparkles', 'ghost')}</div></section>` : ''}
       <div class="library-grid">
       <aside class="panel library-tree">
         <div class="between tree-head"><h3>笔记目录</h3><div class="row">${iconBtn('refresh', 'refresh-cw', '重新读取笔记')}<button class="icon" id="tree-mode" title="展开或收起全部" aria-label="展开或收起全部">${ic('list-tree')}</button></div></div>
-        <div class="tree-scroll">${node({ ...root, children: new Map() })}${ip ? '' : `<div class="tree-line project-nav ${projects ? 'current' : ''}"><i class="tree-gap"></i><button class="tree-target" data-action="projects" ${projects ? 'aria-current="location"' : ''}>${ic('blocks')}<span>项目总览</span><small>${totalProjects}</small></button></div>`}${[...root.children.values()].map((x) => node(x)).join('')}</div>
+        <div class="tree-scroll">${node({ ...root, children: new Map() })}${ip ? '' : `<div class="tree-line ${practices ? 'current' : ''}"><i class="tree-gap"></i><button class="tree-target" data-action="practice-list" ${practices ? 'aria-current="location"' : ''}>${ic('notebook-pen')}<span>日常实践</span><small>${list.filter((n) => n.practice).length}</small></button></div><div class="tree-line project-nav ${projects ? 'current' : ''}"><i class="tree-gap"></i><button class="tree-target" data-action="projects" ${projects ? 'aria-current="location"' : ''}>${ic('blocks')}<span>项目总览</span><small>${totalProjects}</small></button></div>`}${[...root.children.values()].map((x) => node(x)).join('')}</div>
         <button data-action="open-vault" class="obsidian-open">${ic('external-link')}在 Obsidian 中打开</button>
       </aside>
       <section class="shelf">
-        <div class="shelf-search">${search('keyword', '搜索标题、路径、编号和正文', step.keyword)}</div>
+        <div class="shelf-search">${search('keyword', practices ? '搜索名称、版本、使用方法、快捷键和心得' : '搜索标题、路径、编号和正文', step.keyword)}</div>
         <div class="between wrap trail-wrap">
-          <div class="crumbs">${projects ? '<strong>项目总览</strong>' : [{ name: '全部笔记', path: '' }, ...trail].map(({ path, name }, i) => (i ? ic('chevron-right') : '') + (i === trail.length ? `<strong>${esc(displayName(name))}</strong>` : btn('folder', displayName(name), '', 'crumb', path))).join('')}</div>
+          <div class="crumbs">${practices ? '<strong>日常实践</strong>' : projects ? '<strong>项目总览</strong>' : [{ name: '全部笔记', path: '' }, ...trail].map(({ path, name }, i) => (i ? ic('chevron-right') : '') + (i === trail.length ? `<strong>${esc(displayName(name))}</strong>` : btn('folder', displayName(name), '', 'crumb', path))).join('')}</div>
           <span id="result-total" role="status"></span>
         </div>
         <div id="subfolders"></div>
@@ -189,20 +200,35 @@ export function libraryUi(ui) {
       const inFolder = list.filter(
         (n) =>
           (!projects || n.projectGroup) &&
+          (!practices || n.practice) &&
           (!step.folder || n.rel.startsWith(step.folder + '/')) &&
           (!term ||
             hits?.has(n.id) ||
-            [n.title, n.snippet, n.rel, n.code, n.category, ownerOf(n)?.title]
+            [
+              n.title,
+              n.snippet,
+              n.rel,
+              n.code,
+              n.category,
+              n.status,
+              n.practice?.version,
+              n.practice?.url,
+              ownerOf(n)?.title,
+            ]
               .join(' ')
               .toLowerCase()
               .includes(term)),
       );
       const order = ['重点项目', '工作项目', '个人探索', '项目记录'];
-      const rows = projects
+      const rows = practices
         ? inFolder
-            .filter((n) => !scope || n.projectGroup === scope)
-            .sort((a, b) => order.indexOf(a.projectGroup) - order.indexOf(b.projectGroup))
-        : inFolder.filter(kinds[filter][1]);
+            .filter((n) => (!kind || n.practice.kind === kind) && (!stage || n.status === stage))
+            .sort((a, b) => b.practice.updated.localeCompare(a.practice.updated))
+        : projects
+          ? inFolder
+              .filter((n) => !scope || n.projectGroup === scope)
+              .sort((a, b) => order.indexOf(a.projectGroup) - order.indexOf(b.projectGroup))
+          : inFolder.filter(kinds[filter][1]);
       if (ip)
         rows.sort(
           (a, b) =>
@@ -225,15 +251,42 @@ export function libraryUi(ui) {
           })
           .join('')}
       </div>`;
-      $('#kinds').innerHTML = projects
-        ? ''
-        : Object.entries(kinds)
-            .map(([k, [name, test]]) => {
-              const total = inFolder.filter(test).length;
-              if (k !== 'all' && k !== filter && (!total || total === inFolder.length)) return '';
-              return `<button data-kind="${k}" aria-pressed="${k === filter}">${name}<span>${total}</span></button>`;
+      if (practices) {
+        const categories = [['', '全部实践'], ...Object.entries(types).map(([k, t]) => [k, t.label])];
+        const stages = [
+          ...new Set(
+            inFolder
+              .filter((n) => !kind || n.practice.kind === kind)
+              .map((n) => n.status)
+              .filter(Boolean),
+          ),
+        ];
+        if (stage && !stages.includes(stage)) stages.push(stage);
+        $('#subfolders').innerHTML = `<div class="project-summary practice-summary">
+          ${categories
+            .map(([k, label]) => {
+              const count = inFolder.filter((n) => !k || n.practice.kind === k).length;
+              return `<button data-practice="${k}" aria-pressed="${kind === k}"><span>${esc(label)}</span><b>${count}</b></button>`;
             })
-            .join('');
+            .join('')}
+        </div>${stages.length ? `<div class="practice-filter"><label>当前阶段${select('practice-filter', [['', '全部阶段'], ...stages.sort()], stage)}</label><small>按最近更新排序</small></div>` : ''}`;
+        if ($('#practice-filter'))
+          $('#practice-filter').onchange = (e) => {
+            stage = e.target.value;
+            shown = 35;
+            render();
+          };
+      }
+      $('#kinds').innerHTML =
+        projects || practices
+          ? ''
+          : Object.entries(kinds)
+              .map(([k, [name, test]]) => {
+                const total = inFolder.filter(test).length;
+                if (k !== 'all' && k !== filter && (!total || total === inFolder.length)) return '';
+                return `<button data-kind="${k}" aria-pressed="${k === filter}">${name}<span>${total}</span></button>`;
+              })
+              .join('');
       $('#kinds').hidden = $('#kinds').children.length < 2;
       $('#shelf-list').classList.toggle('project-cards', projects && rows.length > 0);
       $('#shelf-list').innerHTML =
@@ -269,6 +322,21 @@ export function libraryUi(ui) {
           <div class="project-state">${ic(n.pending ? 'circle-dashed' : 'file-text')}<span>${esc(n.status || sub || '根目录')}</span></div>
         </article>`;
             }
+            if (n.practice) {
+              const icon = { study: 'book-open', project: 'blocks', tool: 'keyboard' }[n.practice.kind];
+              const meta = [n.category, n.practice.version, n.practice.updated.slice(0, 10)]
+                .filter(Boolean)
+                .join(' · ');
+              return `<article class="shelf-row practice-row">
+                <div class="note-symbol is-method">${ic(icon)}</div>
+                <div class="row-body">
+                  <div class="note-meta"><span>${esc(meta)}</span>${badge(n.status, 'green')}${n.prepared ? badge('有选材') : ''}</div>
+                  <h3><button data-action="note" data-id="${esc(n.id)}">${esc(n.title)}</button></h3>
+                  <p>${esc(desc)}</p>
+                </div>
+                ${btn('practice-edit', '更新进展', 'history', 'ghost compact', n.id)}
+              </article>`;
+            }
             const mark = n.method ? 'book-open' : n.prepared ? 'file-check-2' : 'file-text';
             return `<article class="shelf-row">
           <div class="note-symbol ${n.method ? 'is-method' : ''}">${ic(mark)}</div>
@@ -283,13 +351,29 @@ export function libraryUi(ui) {
           (rows.length > shown
             ? `<button id="more-notes" class="ghost">继续显示 ${Math.min(35, rows.length - shown)} 篇</button>`
             : '') ||
-        empty(
-          term && !hits ? '正在查找正文…' : list.length ? '没有匹配的笔记' : '从第一篇笔记开始',
-          list.length ? '可清除筛选，或回到全部笔记查找。' : '添加本地材料，或保留原文整理一份方法。',
-          list.length
-            ? btn('reset-shelf', '显示全部笔记', 'layers-3', 'outline')
-            : btn('import', '添加材料', 'plus', 'primary'),
-        );
+        (practices
+          ? empty(
+              term && !hits
+                ? '正在查找正文…'
+                : term || stage
+                  ? '未找到匹配的实践'
+                  : '记录一项' + (types[kind]?.label || '日常实践'),
+              term || stage
+                ? '清除搜索条件或调整阶段。'
+                : '保留阅读、项目验证和软件使用过程。下一次打开原笔记，即可继续记录。',
+              term || stage
+                ? btn('practice-list', '清除筛选', 'list', 'outline')
+                : btn('practice-new', '记实践', 'plus', 'primary'),
+            )
+          : empty(
+              term && !hits ? '正在查找正文…' : list.length ? '没有匹配的笔记' : '从第一篇笔记开始',
+              list.length
+                ? '可清除筛选，或回到全部笔记查找。'
+                : '添加本地材料，或保留原文整理一份方法。',
+              list.length
+                ? btn('reset-shelf', '显示全部笔记', 'layers-3', 'outline')
+                : btn('import', '添加材料', 'plus', 'primary'),
+            ));
       if ($('#more-notes'))
         $('#more-notes').onclick = () => {
           shown += 35;
@@ -298,6 +382,13 @@ export function libraryUi(ui) {
       icons();
     };
     $('#subfolders').onclick = (e) => {
+      const k = e.target.closest('[data-practice]');
+      if (k) {
+        kind = k.dataset.practice;
+        stage = '';
+        shown = 35;
+        return render();
+      }
       const b = e.target.closest('[data-project]');
       if (b) {
         scope = b.dataset.project;
@@ -427,6 +518,27 @@ export function libraryUi(ui) {
     shelf,
     reset,
     async action(name, id) {
+      if (name === 'practice-list') {
+        reset();
+        practices = true;
+        window.scrollTo(0, 0);
+        return shelf();
+      }
+      if (['practice-edit', 'practice-new', 'practice-github'].includes(name)) {
+        return practice.form(name, id, practices ? kind : projects ? 'project' : '');
+      }
+      if (name === 'practice-save') {
+        const r = await practice.save();
+        $('#dialog').close();
+        if (step.view === 'library' && !r.updated) {
+          reset();
+          practices = true;
+          kind = r.kind;
+        } else if (practices && step.view === 'library') stage = '';
+        await refresh(false);
+        await openNote(r.id);
+        return toast(r.updated ? '已保留历史并追加进展' : '已保存到日常实践');
+      }
       if (name === 'projects') {
         reset();
         projects = true;
@@ -434,7 +546,7 @@ export function libraryUi(ui) {
         return shelf();
       }
       if (name === 'folder' || name === 'reset-shelf') {
-        projects = false;
+        projects = practices = false;
         if (name === 'reset-shelf') reset();
         else {
           step.folder = id;

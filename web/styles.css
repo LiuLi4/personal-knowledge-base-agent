@@ -1353,3 +1353,225 @@ dialog:focus {
     display: inline-block;
   }
 }
+
+/* Print settings remain separate from canvas zoom controls. */
+.fit-tools {
+  background: #fbfcfc;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px clamp(14px, 1.6vw, 30px);
+  color: #485b66;
+  font-size: 13px;
+  container-type: inline-size;
+}
+.fit-tools .one-page {
+  border: 1px solid #b3cdc4;
+  background: white;
+  color: var(--dark);
+}
+.fit-tools .one-page[aria-pressed='true'] {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.type-size {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.type-size select {
+  width: auto;
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background-color: white;
+  font-size: 13px;
+}
+#fit-report {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.fit-tools [data-action='resume-check'] {
+  margin-left: auto;
+}
+@container (max-width: 560px) {
+  #fit-report span,
+  .type-size span {
+    display: none;
+  }
+}
+@container (max-width: 430px) {
+  #fit-report {
+    order: 5;
+    width: 100%;
+    text-align: center;
+  }
+  .fit-tools .compact {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+@media (max-width: 950px) {
+  .fit-tools {
+    padding: 6px 9px;
+    gap: 5px;
+  }
+}
+.fit {
+  display: inline-flex;
+}
+.fit [aria-pressed='true'] {
+  background: var(--mint);
+  color: var(--accent);
+}
+.pdfstage.whole-page {
+  padding-bottom: 0;
+}
+.pdfstage.whole-page .paper:last-child {
+  margin-bottom: 0;
+}
+@media (min-width: 741px) and (max-width: 810px) {
+  .preview .toolbar h2 {
+    display: none;
+  }
+}
+@media (max-width: 375px) {
+  .preview .toolbar [data-action='mobile'] svg,
+  .preview .toolbar [data-action='style'] svg,
+  .preview .toolbar [data-action='download'] svg {
+    display: none;
+  }
+  .preview .toolbar {
+    justify-content: space-between;
+  }
+}
+.template-list,
+.template-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  --print-tone: #09635e;
+}
+.template-list[data-tone='ink'] {
+  --print-tone: #222a35;
+}
+.template-list[data-tone='blue'] {
+  --print-tone: #2454a0;
+}
+.template-list[data-tone='plum'] {
+  --print-tone: #734568;
+}
+.template-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 5px 6px;
+  gap: 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 13px;
+}
+.template-option:has(input:checked) {
+  color: var(--dark);
+  background: var(--mint);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.template-option:focus-within {
+  outline: 2px solid var(--accent);
+}
+.template-option input {
+  accent-color: var(--accent);
+  vertical-align: middle;
+  margin: 0 5px 2px 0;
+}
+.template-paper {
+  display: block;
+  background: white;
+  width: min(100%, 82px);
+  padding: 8px 9px 9px;
+  box-shadow: 0 1px 5px #1c2a3324;
+  color: var(--print-tone);
+}
+.template-paper > * {
+  display: block;
+}
+.template-paper b {
+  width: 37%;
+  height: 5px;
+  background: #314052;
+  margin-bottom: 6px;
+}
+.template-paper i {
+  margin: 8px 0 4px;
+  height: 3px;
+  width: 28%;
+  background: currentColor;
+}
+.template-paper em {
+  height: 11px;
+  background: repeating-linear-gradient(#c2ced3 0 1.5px, transparent 1.5px 4.5px);
+}
+.template-paper.modern::before {
+  content: '';
+  display: block;
+  border-top: 2px solid;
+  margin-bottom: 5px;
+}
+.template-paper.modern i::after {
+  content: '';
+  display: block;
+  border-top: 1px solid;
+  position: relative;
+  left: 120%;
+  top: 1px;
+  width: 230%;
+  opacity: 0.42;
+}
+.template-paper.classic b {
+  margin-inline: auto;
+}
+.template-paper.classic i::after {
+  content: '';
+  display: block;
+  border-top: 1px solid;
+  position: relative;
+  top: 5px;
+  width: 355%;
+}
+.template-paper.classic i {
+  margin-bottom: 7px;
+}
+.template-paper.minimal b::after {
+  content: '';
+  display: block;
+  height: 3px;
+  position: relative;
+  left: 185%;
+  width: 85%;
+  top: 2px;
+  background: currentColor;
+}
+.template-paper.minimal i {
+  margin-left: 5px;
+  box-shadow:
+    -3px 0 0 white,
+    -5px 0 0 currentColor;
+}
+.template-paper.minimal b {
+  margin-bottom: 13px;
+}
+@media (max-width: 480px) {
+  .template-list,
+  .template-fields {
+    gap: 6px;
+  }
+  .template-fields select {
+    padding-inline: 3px;
+  }
+}

@@ -62,6 +62,70 @@ try {
   await act('edit-card', p.locator('.nested-project').first());
   assert((await p.locator('#project-owner option:checked').innerText()).includes('云杉信息技术工作室'));
   await act('close');
+  assert.equal(await p.inputValue('#quick-size'), '10');
+  await act('one-page');
+  await ready();
+  assert.equal(await p.getAttribute('[data-action=one-page]', 'aria-pressed'), 'true');
+  assert.match(await p.innerText('#fit-report'), /1 页.*10 pt/);
+  assert.equal(await p.locator('.paper').count(), 1);
+  assert(
+    await p.evaluate(
+      () =>
+        document.querySelector('.paper').clientHeight <= document.querySelector('#stage').clientHeight,
+    ),
+  );
+  await act('resume-check');
+  await p.click('[aria-controls=rc-match]');
+  await p.fill('#rc-jd', 'Python Docker Kubernetes Git');
+  assert.match(await p.innerText('#rc-results'), /简历已提及[\s\S]*Python/);
+  assert.match(await p.innerText('#rc-results'), /待核实的关键词[\s\S]*Kubernetes/);
+  await act('close');
+  await p.locator('[data-action=section-up][data-id=工作经历]').click();
+  await ready();
+  const moved = (await extract('resume.pdf', bytes)).text.replace(/\s+/g, '');
+  assert(moved.indexOf('工作经历') < moved.indexOf('个人简介'));
+  assert.equal(await p.locator('.nested-project [data-card]:checked').count(), 2);
+  await p.locator('[data-action=section-down][data-id=工作经历]').click();
+  await ready();
+  // A pending typography save must not lose an edit made in an already open dialog.
+  let proceed;
+  const pending = new Promise((resolve) => {
+    proceed = resolve;
+  });
+  await p.route(
+    '**/api/resume',
+    async (route) => {
+      await pending;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await p.selectOption('#quick-size', '9.5');
+  await act('edit-card');
+  proceed();
+  await ready();
+  await p.fill('#card-points', '并发保存后保留的选材。');
+  await act('save-card');
+  await ready();
+  assert((await extract('resume.pdf', bytes)).text.replace(/\s+/g, '').includes('并发保存后保留的选材'));
+  await p.reload();
+  await ready();
+  assert.equal(await p.inputValue('#quick-size'), '9.5');
+  assert.equal(await p.getAttribute('[data-action=one-page]', 'aria-pressed'), 'true');
+  await act('edit-card');
+  await p.fill('#card-points', Array(12).fill('大段模拟经历，验证全文保留。'.repeat(25)).join('\n'));
+  await act('save-card');
+  await has('[data-action=auto-pages]');
+  assert(await p.locator('[data-action=download]').isDisabled());
+  assert.equal(await p.locator('.paper').count(), 0);
+  await act('auto-pages');
+  await ready();
+  assert((await p.locator('.paper').count()) > 1);
+  await act('edit-card');
+  await p.fill('#card-points', '示例中的个人简介。');
+  await act('save-card');
+  await ready();
+  console.log('✓ 一页开关、整页预览、字号、岗位对照、板块顺序、并发编辑和长文恢复');
   const original = hash(bytes);
   await p.locator('input[data-card]').last().uncheck();
   await ready();
@@ -76,7 +140,7 @@ try {
   if (process.platform === 'darwin')
     assert(edited.includes('擅长查询门店与车辆的路线'), '中文需要能正常搜索和复制');
   await act('style');
-  await p.selectOption('#layout', 'classic');
+  await p.check('#layout input[value=classic]');
   await p.selectOption('#accent', 'blue');
   await act('save-style');
   await ready();
@@ -227,6 +291,36 @@ try {
     .promise;
   assert(doc.numPages >= 2);
   await doc.destroy();
+  const dense = {
+    profile: { name: '测试', role: '产品开发', layout: 'minimal', fontSize: 12, onePage: true },
+    cards: Array.from({ length: 14 }, (_, i) => ({
+      section: '工作经历',
+      title: '示例团队' + i,
+      time: '2022.10 – 2024.12',
+      subtitle: '工程师',
+      points: ['验证流程与交付内容'.repeat(6) + 'A' + i, '复查各阶段结果'.repeat(6) + '完成标记' + i],
+      selected: true,
+    })),
+  };
+  const single = await renderPDF(dense, browser);
+  assert(single.fit.actual < 12 && single.fit.actual >= 8);
+  const result = await pdfjs.getDocument({ data: new Uint8Array(single.buffer), isEvalSupported: false })
+    .promise;
+  assert.equal(result.numPages, 1);
+  const paper = await result.getPage(1);
+  const viewport = paper.getViewport({ scale: 1 });
+  assert(Math.abs(viewport.width - 595) < 2 && Math.abs(viewport.height - 842) < 2);
+  const lines = await paper.getTextContent();
+  const plain = lines.items
+    .map((t) => t.str)
+    .join('')
+    .replace(/\s+/g, '');
+  for (const c of dense.cards) {
+    for (const s of [c.title, ...c.points]) assert(plain.includes(s), '单页应保留每个标题和要点');
+  }
+  assert(lines.items.every((t) => t.transform[5] > 14 && t.transform[5] < viewport.height - 12));
+  await result.destroy();
+  console.log('✓ 高密度简历自动缩排，实际 A4 一页，保留所有标题、要点与页脚安全空间');
   assert.deepEqual(errors, []);
   console.log('✓ 六页手机布局、长简历分页、无外部资源请求');
 } finally {

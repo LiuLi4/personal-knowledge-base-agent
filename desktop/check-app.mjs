@@ -68,6 +68,10 @@ export async function checkApp(binary) {
     assert.equal(await page.locator('[data-card]:checked').count(), 7);
     assert.equal(await page.locator('.nested-project [data-card]:checked').count(), 2);
     assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
+    await page.locator('[data-action=one-page]').click();
+    await page.waitForSelector('[data-action=download]:enabled');
+    assert.equal(await page.locator('.paper').count(), 1);
+    assert.match(await page.locator('#fit-report').textContent(), /1 页.*pt/);
     await page.locator('[data-action=import]').first().click();
     const bytes = await page.evaluate(async () => {
       const r = await fetch('/api/pdf', {
@@ -88,7 +92,10 @@ export async function checkApp(binary) {
     for (const view of ['library', 'jobs', 'ip', 'sync', 'reach', 'resume']) {
       await page.locator('[data-view=' + view + ']').click();
       await page.waitForSelector('[data-view=' + view + '][aria-current=page]');
-      if (view === 'library') await page.waitForSelector('.tree-line');
+      if (view === 'library') {
+        await page.locator('[data-action=practice-list]').click();
+        await page.waitForSelector('[data-practice=tool]');
+      }
       if (view === 'reach') {
         await page.waitForSelector('#reach-query');
         const runtimeText = await page.locator('.reach-brand').innerText();

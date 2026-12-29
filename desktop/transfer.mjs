@@ -57,12 +57,14 @@ function cards(list) {
 }
 function version(v) {
   assert(/^[a-f0-9]{20}$/.test(v.id) && Number.isFinite(Date.parse(v.at)), '版本信息无效');
-  const { role, layout, accent, compact, font, fontSize, standaloneProjects } = profileData(v.style);
+  const { role, layout, accent, compact, onePage, font, fontSize, standaloneProjects } = profileData(
+    v.style,
+  );
   return {
     id: v.id,
     name: line(v.name, 48),
     at: new Date(v.at).toISOString(),
-    style: { role, layout, accent, compact, font, fontSize, standaloneProjects },
+    style: { role, layout, accent, compact, onePage, font, fontSize, standaloneProjects },
     cards: cards(v.cards),
   };
 }

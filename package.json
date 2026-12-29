@@ -1,6 +1,6 @@
 {
   "name": "personal-knowledge-base-agent",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "个人知识库agent · Local Markdown vault, Codex CLI, GitLab activity, career matching and live résumé PDF",
   "type": "module",
   "private": true,
@@ -14,7 +14,7 @@
     "start": "node cli.mjs serve",
     "demo": "node cli.mjs demo",
     "test": "node --test tests/*.test.mjs",
-    "test:browser": "node tests/browser.mjs && node tests/workflows.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/workflows.mjs && node tests/practice-browser.mjs",
     "desktop": "node desktop/build.mjs run",
     "desktop:package": "node desktop/build.mjs",
     "test:desktop": "node desktop/smoke.mjs",
