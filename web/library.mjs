@@ -1,3 +1,4 @@
+import { orderNotes } from '/workspace.mjs';
 import { practiceUi } from '/practice.mjs';
 import { readMarkdown } from '/reader.mjs';
 import { placement, projectSection } from '/placement.mjs';
@@ -14,7 +15,7 @@ const categoryIcons = [
   [/动态|回顾/, 'history'],
 ];
 const iconFor = (name) => categoryIcons.find(([pattern]) => pattern.test(name))?.[1] || 'folder';
-const displayName = (name) => name.replace(/^\d{2} +/, '');
+const displayName = (name) => name.replace(/^\d{2} +/, '').replace(/ · [a-f0-9]{12}$/, '');
 const pathOf = (n) => n.rel.split('/').slice(0, -1).join('/');
 function buildTree(list) {
   const root = { name: '全部笔记', path: '', size: list.length, children: new Map() },
@@ -42,7 +43,7 @@ const kinds = {
   pending: ['待核', (n) => n.pending || /^(90 |92 )/.test(n.folder)],
 };
 
-export function libraryUi(ui) {
+export function libraryUi(ui, workspace) {
   const {
     $,
     main,
@@ -98,7 +99,7 @@ export function libraryUi(ui) {
     if (ip || step.folder) projects = practices = false;
     const types = state.practiceTypes;
     clearTimeout(timer);
-    const list = state.notes.filter(
+    const list = orderNotes(state.notes).filter(
       (n) =>
         !ip ||
         /个人\s*IP|自媒体|内容创作|社媒|作品记录|个人品牌|GitHub 公开仓库/.test(
@@ -110,6 +111,7 @@ export function libraryUi(ui) {
     const active = byPath.get(step.folder);
     if (!initialized && !ip) {
       for (const x of root.children.values()) if (/方法库/.test(x.name)) expanded.add(x.path);
+      if (state.notion.root) expanded.add('Notion');
       initialized = true;
     }
     const trail = step.folder
@@ -123,18 +125,50 @@ export function libraryUi(ui) {
           .join('/'),
       }));
     for (const { path } of trail) expanded.add(path);
+    const pages = list
+      .filter((n) => n.notionId && pathOf(n) === 'Notion' && n.notionId !== state.notion.root)
+      .slice(0, 40);
+    // A Notion page and its folder of child pages share the same filename stem.
+    // Show one row, with a separate folder button for its descendants.
+    const pagePaths = new Set(pages.map((n) => n.rel.slice(0, -3)));
+    const notionList = pages
+      .map((n) => {
+        const dir = byPath.get(n.rel.slice(0, -3));
+        const current = dir && step.folder === dir.path;
+        const openChildren = dir
+          ? iconBtn('folder', 'folder-open', '查看' + n.title + '的子页面', dir.path)
+          : '';
+        return `<div class="tree-line ${current ? 'current' : ''}"><button class="tree-target page-target" data-action="sidebar-note" data-id="${esc(n.id)}" title="${esc(n.title)}"><span class="page-symbol" aria-hidden="true">${n.emoji ? esc(n.emoji) : ic('file-text')}</span><span>${esc(n.title)}</span></button>${openChildren}</div>`;
+      })
+      .join('');
     const node = (item, depth = 0) => {
+      const links = item.path === 'Notion' ? notionList : '';
+      const folders = [...item.children.values()].filter((child) => !pagePaths.has(child.path));
       const open = expanded.has(item.path),
         selected = !projects && !practices && step.folder === item.path,
-        children = item.children.size > 0;
+        children = folders.length > 0 || Boolean(links);
       return `<div class="branch ${depth ? 'nested' : ''}">
       <div class="tree-line ${selected ? 'current' : ''}">
       ${children ? `<button aria-label="${open ? '收起' : '展开'}${esc(item.name)}" data-expand="${esc(item.path)}" aria-expanded="${open}" class="disclosure">${ic('chevron-right')}</button>` : '<i class="tree-gap"></i>'}
       <button class="tree-target" data-action="folder" data-id="${esc(item.path)}" ${selected ? 'aria-current="location"' : ''} title="${esc(item.path || item.name)}">
-      ${ic(item.path ? (depth ? 'folder' : iconFor(item.name)) : 'layers-3')}<span>${esc(item.name)}</span><small>${item.size}</small></button></div>
-      ${children ? `<div class="tree-children" ${open ? '' : 'hidden'}>${[...item.children.values()].map((x) => node(x, depth + 1)).join('')}</div>` : ''}</div>`;
+      ${ic(item.path ? (depth ? 'folder' : iconFor(item.name)) : 'layers-3')}<span>${esc(item.name.replace(/ · [a-f0-9]{12}$/, ''))}</span><small>${item.size}</small></button></div>
+      ${children ? `<div class="tree-children" ${open ? '' : 'hidden'}>${links}${folders.map((x) => node(x, depth + 1)).join('')}</div>` : ''}</div>`;
     };
     const oldTop = $('.tree-scroll')?.scrollTop || 0;
+    const section = projects
+      ? '项目总览'
+      : practices
+        ? '日常实践'
+        : step.folder
+          ? displayName(active.name)
+          : '';
+    const name = ip ? '个人 IP' : '知识库';
+    $('#view-name').innerHTML = section
+      ? btn('reset-shelf', name, '', 'path-button') +
+        '<span class="slash">/</span><span class="section-name">' +
+        esc(section) +
+        '</span>'
+      : name;
     const quick = ip
       ? btn('go-reach', '搜选题', 'globe', 'outline', 'zhihu') +
         btn('github', 'GitHub 盘点', 'github', 'outline')
@@ -144,10 +178,16 @@ export function libraryUi(ui) {
           btn('method', '整理方法', 'book-open-check', 'ghost') +
           btn('practice-new', '记实践', 'notebook-pen', 'outline');
     main.innerHTML = `<div class="page library-page">${titlebar(
-      ip ? '个人 IP' : '知识库',
+      ip ? '个人 IP' : projects ? '项目总览' : practices ? '日常实践' : '知识库',
       ip
         ? '集中管理账号定位、代表作品和选题。'
-        : state.vault + ' · ' + list.length + ' 篇 Markdown 笔记',
+        : projects
+          ? '按项目查看成果与选材。'
+          : practices
+            ? '记录学习、项目探索和软件使用进展。'
+            : state.notion.root
+              ? '在 Notion 维护原文，在这里检索笔记、整理和选材。'
+              : state.vault + ' · ' + list.length + ' 篇 Markdown 笔记',
       quick +
         (practices
           ? btn('practice-new', '记实践', 'plus', 'primary')
@@ -170,12 +210,28 @@ export function libraryUi(ui) {
         <div class="shelf-search">${search('keyword', practices ? '搜索名称、版本、使用方法、快捷键和心得' : '搜索标题、路径、编号和正文', step.keyword)}</div>
         <div class="between wrap trail-wrap">
           <div class="crumbs">${practices ? '<strong>日常实践</strong>' : projects ? '<strong>项目总览</strong>' : [{ name: '全部笔记', path: '' }, ...trail].map(({ path, name }, i) => (i ? ic('chevron-right') : '') + (i === trail.length ? `<strong>${esc(displayName(name))}</strong>` : btn('folder', displayName(name), '', 'crumb', path))).join('')}</div>
-          <span id="result-total" role="status"></span>
+          <div class="row"><span id="result-total" role="status"></span>
+            ${projects || practices ? '' : '<div class="view-switch"><button type="button" data-mode="table" title="表格视图" aria-label="表格视图">' + ic('table-2') + '</button><button type="button" data-mode="list" title="列表视图" aria-label="列表视图">' + ic('list') + '</button></div>'}</div>
         </div>
         <div id="subfolders"></div>
         <div id="kinds" class="kinds" aria-label="按笔记用途筛选"></div>
+        <div class="column-heads" aria-hidden="true"><span>${ic('type')}名称</span><span>${ic('align-left')}内容摘要</span><span>${ic('folder-closed')}位置</span></div>
         <div id="shelf-list" class="note-list"></div>
       </section></div></div>`;
+    // The previous tree may be docked outside main.
+    $('#side-library').replaceChildren();
+    workspace.placeTree();
+    const setMode = (mode) => {
+      $('.shelf').classList.toggle('table-mode', mode === 'table' && !projects && !practices);
+      for (const b of document.querySelectorAll('[data-mode]'))
+        b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+    };
+    setMode(localStorage.getItem('pkb-view') || 'table');
+    for (const b of document.querySelectorAll('[data-mode]'))
+      b.onclick = () => {
+        localStorage.setItem('pkb-view', b.dataset.mode);
+        setMode(b.dataset.mode);
+      };
     const tree = $('.tree-scroll');
     tree.scrollTop = oldTop;
     tree.onclick = (e) => {
@@ -183,6 +239,7 @@ export function libraryUi(ui) {
       if (!b) return;
       const open = b.getAttribute('aria-expanded') === 'true';
       b.setAttribute('aria-expanded', String(!open));
+      b.setAttribute('aria-label', (open ? '展开' : '收起') + b.dataset.expand.split('/').at(-1));
       b.parentElement.nextElementSibling.hidden = open;
       if (open) expanded.delete(b.dataset.expand);
       else expanded.add(b.dataset.expand);
@@ -294,7 +351,16 @@ export function libraryUi(ui) {
           .slice(0, shown)
           .map((n) => {
             const sub = pathOf(n).split('/').filter(Boolean).map(displayName).join(' / ');
-            const desc = n.snippet
+            const summary = n.notionId
+              ? n.snippet
+                  .replace(
+                    /<\/?(?:callout|toggle|summary|details|empty-block|file|page|unknown|columns?|color|table(?:_row|_cell)?)\b[^>]*(?:>|$)/gi,
+                    '',
+                  )
+                  .replace(/(?:^|\s)-\s+/g, ' · ')
+                  .replace(/^ · /, '')
+              : n.snippet;
+            const desc = summary
               .split('\n')
               .join(' ')
               .replace(/^#+\s+/, '')
@@ -322,7 +388,7 @@ export function libraryUi(ui) {
           <div class="project-state">${ic(n.pending ? 'circle-dashed' : 'file-text')}<span>${esc(n.status || sub || '根目录')}</span></div>
         </article>`;
             }
-            if (n.practice) {
+            if (n.practice && practices) {
               const icon = { study: 'book-open', project: 'blocks', tool: 'keyboard' }[n.practice.kind];
               const meta = [n.category, n.practice.version, n.practice.updated.slice(0, 10)]
                 .filter(Boolean)
@@ -338,13 +404,10 @@ export function libraryUi(ui) {
               </article>`;
             }
             const mark = n.method ? 'book-open' : n.prepared ? 'file-check-2' : 'file-text';
-            return `<article class="shelf-row">
-          <div class="note-symbol ${n.method ? 'is-method' : ''}">${ic(mark)}</div>
-          <div class="row-body">
-            <div class="note-meta"><span>${esc(sub || '根目录')}</span>${n.prepared ? badge('有选材', 'green') : n.pending ? badge('待核') : ''}</div>
-            <h3><button data-action="note" data-id="${esc(n.id)}">${esc(n.title)}</button></h3>
-            ${desc ? `<p>${esc(desc)}</p>` : ''}
-          </div>${ic('chevron-right')}
+            return `<article class="shelf-row entry">
+          <h3><button data-action="note" data-id="${esc(n.id)}"><span class="note-symbol" aria-hidden="true">${n.emoji ? esc(n.emoji) : ic(mark)}</span><span>${esc(n.title)}</span></button></h3>
+          <p>${esc(desc)}</p>
+          <div class="note-meta"><span title="${esc(sub)}">${esc(sub || '根目录')}</span>${n.prepared ? badge('有选材', 'green') : n.pending ? badge('待核') : ''}${n.practice ? iconBtn('practice-edit', 'history', '更新进展', n.id) : ''}</div>
         </article>`;
           })
           .join('') +

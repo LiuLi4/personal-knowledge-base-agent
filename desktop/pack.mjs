@@ -31,6 +31,8 @@ const files = [
     'practice',
     'knowledge',
     'methods',
+    'notion',
+    'notion-api',
     'reach',
     'reach-runtime',
     'reach-native',
@@ -52,6 +54,8 @@ const files = [
     'index.html',
     'mark.svg',
     'styles.css',
+    'theme.css',
+    'workspace.mjs',
   ].map((f) => 'web/' + f),
   ...[
     'main.mjs',

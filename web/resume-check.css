@@ -40,7 +40,7 @@
   min-width: 0;
 }
 .rc-row p {
-  color: #50606a;
+  color: var(--secondary);
   margin-top: 2px;
 }
 .resume-check section > p,

@@ -16,6 +16,7 @@ import {
   inside,
   realDir,
 } from './lib/base.mjs';
+import { configureNotion } from './lib/notion-api.mjs';
 import { sync } from './lib/sync.mjs';
 import { bytes, allowedRoot } from './lib/inventory.mjs';
 import { addNote, extract, suggest } from './lib/knowledge.mjs';
@@ -34,7 +35,9 @@ const help = `个人知识库agent · 本地工作台
   node cli.mjs init --vault <目录>     连接独立笔记目录
   node cli.mjs scan <目录...>          设置元数据范围，盘点并在应用运行期间定时更新
   node cli.mjs import <文件>           选择一份文件，去除常见敏感字段后存为待核 Markdown
-  node cli.mjs sync                    立即更新已选范围、Git 和 GitLab
+  node cli.mjs sync                    立即更新已选范围、Git、GitLab 和 Notion
+  node cli.mjs notion <页面链接或ID>   用 PKB_NOTION_TOKEN 绑定只读备份
+  node cli.mjs notion-off              断开 Notion，保留已有备份
   node cli.mjs watch                   只启动前台定时进程，按 Ctrl+C 结束
   node cli.mjs github <用户名>         查询并记录公开仓库，包括全部可见 Fork
   node cli.mjs gitlab <HTTPS地址> <项目ID或组/项目...>  仅绑定，令牌从 PKB_GITLAB_TOKEN 读取
@@ -75,6 +78,16 @@ async function main() {
       : v.home || process.env.PKB_AGENT_HOME || '~/.pkb-agent',
   );
   const ctx = await context(home);
+  if (cmd === 'notion' || cmd === 'notion-off') {
+    if (v.interval) ctx.cfg.intervalMinutes = interval(v.interval);
+    await locked(ctx, () => configureNotion(ctx, { page: args[0], remove: cmd === 'notion-off' }));
+    console.log(
+      cmd === 'notion'
+        ? '已验证 Notion，请执行 sync 或启动工作台。已有运行实例请重启。'
+        : '已断开，请重启已有工作台。',
+    );
+    return;
+  }
   if (cmd === 'init') {
     if (v.vault) {
       const vault = expand(v.vault);
@@ -122,6 +135,13 @@ async function main() {
           ? '已在桌面版绑定，请在桌面版同步'
           : '未配置',
     );
+    if (ctx.cfg.notion) {
+      const last = await ctx.load('notion-status', {});
+      console.log(
+        'Notion 已绑定 · 上次成功',
+        (last.root === ctx.cfg.notion.root && last.lastSuccess) || '尚未备份',
+      );
+    }
     if (w.warnings.length) console.warn(w.warnings.length, '项需核对');
     if (!ok) process.exitCode = 1;
     return;

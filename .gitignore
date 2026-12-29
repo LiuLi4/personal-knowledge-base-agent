@@ -25,6 +25,10 @@ coverage/
 .pkb-agent/
 Vault/
 session.json
+notion-index-*.json
+notion-status.json
+notion-history/
+sync.json
 settings.json
 jobs.json
 activity.json

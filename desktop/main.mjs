@@ -35,6 +35,7 @@ const files = new Map(
     ['desktop/welcome.mjs', 'text/javascript'],
     ['desktop/welcome.css', 'text/css'],
     ['web/mark.svg', 'image/svg+xml'],
+    ['web/theme.css', 'text/css'],
     ['node_modules/lucide/dist/umd/lucide.min.js', 'text/javascript'],
   ].map(([file, type]) => ['pkbdesk://local/' + file, [file, type]]),
 );

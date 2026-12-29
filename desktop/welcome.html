@@ -8,6 +8,7 @@
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>个人知识库agent</title>
+    <link href="../web/theme.css" rel="stylesheet" />
     <link href="welcome.css" rel="stylesheet" />
     <script defer src="../node_modules/lucide/dist/umd/lucide.min.js"></script>
     <script type="module" src="welcome.mjs"></script>
@@ -15,96 +16,54 @@
   <body>
     <main>
       <section class="cover" aria-label="个人知识库agent">
-        <div class="brand">
-          <img alt="" src="../web/mark.svg" width="37" height="37" />个人知识库<span>agent</span>
-        </div>
-        <svg class="art" viewBox="0 0 430 326" fill="none" aria-hidden="true">
-          <defs>
-            <linearGradient id="back" x1=".18" y1=".1" x2=".85" y2=".9">
-              <stop stop-color="#5aa58a" />
-              <stop offset="1" stop-color="#126653" />
-            </linearGradient>
-            <linearGradient id="front" x1=".7" y1="0" x2=".15" y2=".95">
-              <stop stop-color="#329377" />
-              <stop offset="1" stop-color="#0b5d4a" />
-            </linearGradient>
-            <linearGradient id="paper" x2="0" y2="1">
-              <stop stop-color="white" />
-              <stop offset="1" stop-color="#f7f9ee" />
-            </linearGradient>
-            <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
-              <circle cx="2" cy="2" r="1" fill="#67a98c" opacity=".26" />
-            </pattern>
-            <filter id="fade" x="-0.3" y="-0.9" width="1.6" height="3">
-              <feGaussianBlur stdDeviation="9" />
-            </filter>
-          </defs>
-          <rect x="56" y="20" width="312" height="274" rx="70" fill="url(#dots)" />
-          <ellipse cx="206" cy="287" rx="138" ry="12" fill="#347963" opacity=".19" filter="url(#fade)" />
-          <path
-            d="M52 191C1 98 410 36 406 165c-2 56-110 106-199 112-53 4-119-5-152-20"
-            stroke="#88bda6"
-            stroke-dasharray="4 6"
-            stroke-width="1.5"
-          />
-          <g transform="rotate(-5 222 177)">
+        <div class="brand"><img alt="" src="../web/mark.svg" width="26" height="26" />个人知识库</div>
+        <div class="intro">
+          <svg
+            class="art"
+            viewBox="0 0 385 240"
+            fill="none"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2.7"
+            aria-hidden="true"
+          >
+            <!-- Inkwell, leaves and an open notebook. -->
+            <path d="M31 199h324" stroke-width="2" />
             <path
-              d="M79 119q0-15 15-15h62q9 0 14 6l12 12q5 5 14 5h120q15 0 15 15v119q0 15-15 15H94q-15 0-15-15Z"
-              fill="url(#back)"
+              d="M63 145c13-11 16-17 15-32h34c-1 15 3 20 15 32 17 19 7 54-17 54H80c-27 0-32-37-17-54Z"
+              fill="currentColor"
             />
-            <g transform="rotate(-10 197 166)">
-              <rect x="125" y="68" width="155" height="168" rx="9" fill="#bce59d" stroke="#8db973" />
-              <rect x="141" y="84" width="34" height="5" rx="2.5" fill="#609d72" />
-              <path d="M141 102h75m-75 12h90" stroke="#89bd79" stroke-width="4" stroke-linecap="round" />
-            </g>
-            <g transform="rotate(13 226 153)">
-              <rect x="163" y="49" width="150" height="174" rx="11" fill="#114638" opacity=".09" />
-              <rect
-                x="169"
-                y="44"
-                width="150"
-                height="174"
-                rx="10"
-                fill="url(#paper)"
-                stroke="#c5dad0"
-              />
-              <circle cx="199" cy="74" r="13" fill="#d8eee0" />
-              <path
-                d="M194 81q5-8 10 0m-5-8v-3"
-                stroke="#4c9682"
-                stroke-width="5"
-                stroke-linecap="round"
-              />
-              <path d="M224 69h43" stroke="#2f7a68" stroke-width="5" stroke-linecap="round" />
-              <path
-                d="M224 80h65M188 104h111m-111 12h74m-74 12h90"
-                stroke="#c0d9cd"
-                stroke-width="4"
-                stroke-linecap="round"
-              />
-            </g>
+            <path d="M91 113Q84 55 40 43m53 70Q88 34 127 17m-26 96Q121 63 163 67" />
             <path
-              d="M80 254l18-87q2-11 15-11h233q15 0 12 15l-17 89q-3 16-19 16H97q-21 0-17-22"
-              fill="url(#front)"
-              stroke="#177a61"
-              stroke-width="1.1"
+              d="M76 65Q44 73 32 34q36-3 44 31Zm22-7q-5-41 39-48-5 38-39 48Zm17 29q16-32 61-23-23 34-61 23ZM86 96Q58 99 52 79q24-6 34 17Z"
+              fill="currentColor"
             />
-            <path d="M100 165q3-8 14-8h231" stroke="#8bc5ad" stroke-width="2" stroke-linecap="round" />
-            <path d="M214 196q2 18 19 20-18 3-22 20-1-17-18-20 17-3 21-20Z" fill="#d5f7b8" />
-            <path d="M234 187q0 8 9 9-9 1-10 10-1-9-9-10 9-1 10-9" fill="#b2e990" />
-          </g>
-          <path d="M98 41q1 14 15 15-14 1-15 15-1-14-15-15 14-1 15-15" fill="#57997d" />
-          <circle cx="345" cy="77" r="5" fill="#afcd6c" />
-          <circle cx="43" cy="201" r="3" fill="#56aa8a" />
-        </svg>
-        <div class="tagline">
-          <strong>记录经历，整理作品</strong>
-          <p>把学习、工作和个人项目存成 Markdown，<br />按不同的机会组合成简历与个人介绍。</p>
+            <path d="M71 164q-2 9 4 16m3-23-3 4" stroke="white" stroke-width="3" />
+            <path fill="currentColor" d="m73 192 34-65 93 10 93-12 37 68-113 6h-24z" />
+            <path d="m78 187 32-65 87 9 95-12 32 69-112 6q-9 6-17 0z" fill="white" />
+            <path
+              d="m85 181 31-71q55-11 83 13 39-28 88-17l31 74q-56-11-114 11-51-23-119-10Z"
+              fill="white"
+            />
+            <path
+              d="m199 123 5 68m-91-27q40-8 68 4m-62-16q33-7 61 4m-56-16q28-6 54 3m-49-15q24-4 48 3m42 12q32-14 57-11m-55 22q29-11 57-11m-55 22q20-8 39-9m-45-25q16-8 35-10"
+              stroke-width="2"
+            />
+            <path d="m252 112 56-80q4-6 11-1l5 4q5 4 1 10l-56 80-22 11Z" fill="white" />
+            <path d="m252 112 17 13 53-76-17-12Z" fill="currentColor" />
+            <path d="m260 107 42-60" stroke="white" stroke-width="2" />
+            <path d="m251 122 9 7-13 7Z" fill="currentColor" />
+            <path d="M209 47v22m-10-11h21m30-33v13m-6-6h12m76 63v14m-7-7h14" />
+          </svg>
+          <h2>记录经历，整理作品</h2>
+          <p>把日常笔记和项目成果放在一起，<br />随时选取素材，生成适合不同岗位的简历。</p>
         </div>
+        <footer id="version"></footer>
       </section>
       <section class="choose">
         <div class="content">
-          <div class="privacy"><i data-lucide="shield-check"></i>文件保存在本机</div>
+          <div class="book" aria-hidden="true">📚</div>
           <h1>选择知识库</h1>
           <p class="sub">每个库独立保存笔记、简历版本和同步设置。</p>
           <div id="recent" hidden>
@@ -124,8 +83,10 @@
           </button>
           <button data-op="restore" class="restore"><i data-lucide="import"></i>从另一台电脑迁入</button>
           <output id="notice" role="status"></output>
+          <div class="privacy">
+            <i data-lucide="lock-keyhole"></i>笔记保存在本机，可在资料同步中连接 Notion。
+          </div>
         </div>
-        <footer id="version"></footer>
       </section>
     </main>
     <dialog>

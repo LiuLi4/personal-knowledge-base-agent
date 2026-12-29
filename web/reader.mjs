@@ -159,6 +159,12 @@ export function readerBody(n, notes) {
     items.length > 1
       ? `<aside class="reader-toc"><h3>本篇目录</h3>${items.map((x) => `<button data-action="chapter" data-id="${x.id}">${escape(x.label)}</button>`).join('')}</aside>`
       : '';
-  return `<div class="reader-meta"><span>${escape(n.rel.split('/').slice(0, -1).join(' / ') || '知识库')}</span>${n.markdown?.includes('](local:original)') ? '<small>原件链接请在 Obsidian 中打开</small>' : ''}</div>
+  return `<div class="reader-meta"><span>${escape(
+    n.rel
+      .split('/')
+      .slice(0, -1)
+      .map((part) => (n.notionId ? part.replace(/ · [a-f0-9]{12}$/, '') : part))
+      .join(' / ') || '知识库',
+  )}</span>${n.markdown?.includes('](local:original)') ? '<small>原件链接请在 Obsidian 中打开</small>' : ''}</div>
   <div class="reader-layout ${toc ? 'with-toc' : ''}">${toc}<article class="doc-body markdown">${html}</article></div>`;
 }

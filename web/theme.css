@@ -1,0 +1,66 @@
+/* Shared by the web workspace and the native library chooser. */
+:root {
+  color-scheme: light;
+  --ink: #37352f;
+  --secondary: #57564f;
+  --muted: #73726e;
+  --hint: #898782;
+  --accent: #1769ac;
+  --action: #1675ca;
+  --dark: #105fa6;
+  --wash: #e8f3fc;
+  --border: #e9e9e7;
+  --line: #dededb;
+  --surface: #f7f7f5;
+  --hover: #efefed;
+  --selected: #e9e9e6;
+  --warn: #955b21;
+  --success: #30734e;
+  --radius: 6px;
+  --elevation: 0 0 0 1px #1917110d, 0 12px 40px #19171120, 0 2px 8px #1917110a;
+  font:
+    14px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+  color: var(--ink);
+  background: #fff;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+dialog {
+  background: #fff;
+  color: var(--ink);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: var(--elevation);
+}
+dialog::backdrop {
+  background: rgb(15 15 15 / 32%);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
