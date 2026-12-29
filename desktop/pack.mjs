@@ -31,6 +31,8 @@ const files = [
     'practice',
     'knowledge',
     'methods',
+    'notion',
+    'notion-api',
     'reach',
     'reach-runtime',
     'reach-native',

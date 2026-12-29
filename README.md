@@ -2,7 +2,7 @@
 
 把简历、项目记录、学习笔记和个人作品整理成可在 Obsidian 打开的 Markdown。投递时，左侧勾选有出处的经历，右侧预览并下载 A4 简历。换一个岗位可以另存一套选材，沿用同一份知识库。
 
-笔记和简历保存在本机。可以直接用本地规则整理，也可以按需启用 Codex CLI、GitLab 同步和 Agent-Reach 公开检索。
+笔记和简历保存在本机。可以直接用本地规则整理，也可以按需启用 Notion 单向备份、Codex CLI、GitLab 同步和 Agent-Reach 公开检索。
 
 [桌面版下载](#桌面版下载) · [源码快速启动](#源码快速启动) · [依赖与环境](#依赖与环境) · [使用自己的资料](#使用自己的资料) · [环境变量](#环境变量) · [测试与打包](#测试与打包) · [常见问题](#常见问题)
 
@@ -78,7 +78,7 @@ node cli.mjs init --vault "~/我的知识库"
 npm start
 ```
 
-工作台默认端口为 `4317`。在 [Obsidian](https://obsidian.md/download) 中将同一文件夹作为本地仓库打开即可。已有选材后切换到另一套资料，请用桌面版切库，或为 CLI 选择新的 `--home`，详见[数据与恢复](#数据与恢复)。
+工作台默认端口为 `4317`。macOS 可双击源码目录里的 `打开工作台.command` 重新打开后台运行的 Web 工作台，服务未启动时会在终端启动。在 [Obsidian](https://obsidian.md/download) 中将同一文件夹作为本地仓库打开即可。已有选材后切换到另一套资料，请用桌面版切库，或为 CLI 选择新的 `--home`，详见[数据与恢复](#数据与恢复)。
 
 ### 从源码启动桌面版
 
@@ -165,6 +165,29 @@ node cli.mjs export --one-page "~/求职稿-一页.pdf"
 
 </details>
 
+### 在 Notion 写作，自动备份到本地
+
+1. 在 [Notion 开发者门户](https://www.notion.so/profile/integrations) 创建内部连接。只启用读取内容权限，在「Content access」中只添加要备份的根页面。请核对[授权范围](https://developers.notion.com/guides/get-started/authorization)。
+2. 打开「资料同步 → 连接 Notion」，粘贴根页面链接。macOS 可在密码框输入内部连接令牌，验证后存入本机登录钥匙串。也可以在启动前设置环境变量 `PKB_NOTION_TOKEN`。请勿把令牌写入命令参数、笔记或仓库。
+3. 连接成功后立即备份。工作台运行时默认每 60 分钟检查一次，可在「来源设置」修改共用间隔，或点「立即更新」。关闭服务、电脑休眠时暂停。同步面板显示上次成功时间、变更数量、错误及缺失页面。
+4. 在「知识库 → Notion」搜索或打开笔记，点「Notion」回到原文编辑。点「Codex 整理」按提示确认内容，或「提取选材」再到简历工作台生成 PDF。定时备份不会调用 AI。AI 整理结果、本地新笔记和简历均留在本机，不会上传到 Notion。
+
+命令行使用同一个私有状态目录。先在受保护的运行环境中设置令牌，再将示例链接替换为真实页面链接。通过 CLI 变更配置后，请重启已运行的工作台。
+
+```sh
+node cli.mjs notion "https://www.notion.so/你的根页面ID" --interval 60
+node cli.mjs sync
+```
+
+无需界面时可单独运行 `node cli.mjs watch`。在「管理连接」断开或执行 `node cli.mjs notion-off` 会保留本地数据。要撤销远端授权，请在 Notion 管理连接。
+
+**备份与恢复**
+
+- [Notion Markdown API](https://developers.notion.com/reference/retrieve-page-markdown) 提供正文。备份包含根页面、下级页面和子数据库的记录页面，保留标题、表情图标、原文链接及本地上下级导航。不会跟随外部页面引用。数据库视图、完整属性、评论和附件二进制文件不在备份范围内。临时签名链接替换为原文入口。
+- 正文以 Notion 为准。默认备份到 `~/.pkb-agent/Vault/Notion/`，使用自选库时写入该库的 `Notion/`。首次生成后固定文件路径，改名或在根页面内移动会更新标题和链接，保留求职选材与简历关联。远程页面被移除或不再可见时保留本地文件。
+- 更新前将旧版（包括本地手改）存入私有目录的 `notion-history/`，按页面 ID 和内容摘要命名。需要恢复时，按笔记顶部的编号查找对应旧版，核对后将正文复制回 Notion。保管好明文备份和 `notion-index-*.json` 路径索引。
+- 读取失败或正文截断时保留上次备份，请在「资料同步」查看错误并重试。单篇上限 2 MB，单次最多 4,900 页、128 MB 正文，最多 9 层目录。本地索引总计最多 5,000 篇笔记。
+
 ### 持续更新与 GitLab
 
 在「资料同步 → 来源设置」选择有权读取的目录。首次盘点记录文件名、大小和时间等元数据，按需读取正文。可进一步勾选本机 Git 仓库、填写本人提交邮箱。更新记录写入 `91 本地动态`，核对后再选入简历。
@@ -226,6 +249,7 @@ Web 和桌面共用「公开检索」。在「个人 IP」记录账号用途、�
 | `PKB_AGENT_HOME` | Web、CLI、桌面 | 单独指定私有索引和偏好目录。CLI 的 `--home` 优先。笔记目录用 `init --vault` 指定 |
 | `PKB_CHROME` | Web、CLI、浏览器测试 | 找不到浏览器时指向本机可执行文件，macOS 要指向 `.app` 内的实际程序 |
 | `PKB_CODEX_BIN` | Web、CLI、桌面 | 指向可信的 Codex 可执行文件。桌面可改用设置页选择 |
+| `PKB_NOTION_TOKEN` | Web、CLI、桌面 | 绑定 Notion 根页面时使用，macOS 可改用钥匙串 |
 | `PKB_GITLAB_TOKEN` | Web、CLI | 仅在配置 GitLab 项目时使用。桌面端使用自己的凭据设置 |
 | `PKB_REACH_PYTHON` | 公开检索 | 指定可信 Python 3.10+ 的绝对路径。值为 `native` 时直接使用内置 JavaScript 适配 |
 

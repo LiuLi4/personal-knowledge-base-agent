@@ -537,6 +537,7 @@ async function openNote(id, how = 'open') {
     readerBody(n, state.notes) +
       (n.card ? '<p class="hint">本篇已有求职选材。简历工作台中的表述可单独调整。</p>' : ''),
     (noteStack.length ? btn('note-back', '返回上篇', 'arrow-left', 'outline') : '') +
+      (n.notionId ? href('https://www.notion.so/' + n.notionId, 'Notion') : '') +
       `<a class="btn ${n.method ? 'read-original' : ''}" href="${esc(n.uri)}">${ic('external-link')}Obsidian</a>` +
       (n.practice ? btn('practice-edit', '更新进展', 'history', 'outline', id) : '') +
       btn('ai-note', 'Codex 整理', 'sparkles', 'ghost') +
@@ -839,10 +840,24 @@ function addJobs() {
     $('#job-text').value = await file.text();
   };
 }
+let backupTimer;
 function syncPanel() {
   const s = state.settings,
     r = state.inventory,
-    log = state.sync;
+    log = state.sync,
+    backup = state.notion.status,
+    otherErrors = log?.errors?.filter((e) => e !== log.notion?.error);
+  clearTimeout(backupTimer);
+  if (state.notion.root && state.syncing) {
+    const poll = async () => {
+      if (step.view !== 'sync') return;
+      const latest = await api('state');
+      if (step.view !== 'sync') return;
+      if (latest.syncing || dialog.open) backupTimer = setTimeout(() => poll().catch(fail), 4000);
+      else await refresh();
+    };
+    backupTimer = setTimeout(() => poll().catch(fail), 4000);
+  }
   const fmt = (iso) => (iso ? new Date(iso).toLocaleString('zh-CN', { hour12: false }) : '尚未更新');
   const sources = [
     s.autoScan ? '每 ' + s.interval + ' 分钟盘点' : '未开启定时盘点',
@@ -852,6 +867,18 @@ function syncPanel() {
     state.gitlabEnabled ? 'GitLab 已配置' : 'GitLab 未配置',
   ];
   main.innerHTML = `<div class="page">${titlebar('资料同步', '上次执行 ' + fmt(log?.at) + '　·　' + sources.join('　·　'), (desktop ? btn('gitlab', 'GitLab', 'gitlab') : '') + btn('settings', '来源设置', 'settings-2') + btn('sync', state.syncing ? '更新中…' : '立即更新', 'refresh-cw', 'primary'))}
+    <section class="panel"><div class="between wrap"><h3>Notion 备份</h3>${btn('notion-config', state.notion.root ? '管理连接' : '连接 Notion', 'cloud')}</div>
+    <p class="quiet mt">${state.notion.root ? '从 Notion 单向备份到本地 Notion 文件夹，每 ' + s.interval + ' 分钟更新。' : '在 Notion 维护原文，本地 Markdown 可用于检索、AI 整理和简历选材。'}</p>
+    ${
+      state.notion.root
+        ? `<p class="tiny mt" role="status">${state.syncing ? '正在更新…　' : ''}上次成功 ${fmt(backup?.lastSuccess)}　·　${nfmt(backup?.pages)} 页　·　新增 ${nfmt(backup?.added)}　·　更新 ${nfmt(backup?.updated)}　·　未变化 ${nfmt(backup?.unchanged)}</p>
+    ${backup?.error ? '<p class="hint warn">' + esc(backup.error) + '</p>' : ''}
+    ${backup?.localEdits ? '<p class="hint warn">本地手改的 ' + nfmt(backup.localEdits) + ' 份原稿已存入私有目录 notion-history。</p>' : ''}
+    ${backup?.missing ? '<p class="hint warn">本次未见 ' + nfmt(backup.missing) + ' 页，仍保留本地备份。</p>' : ''}
+    ${backup?.attachments || backup?.unsupported ? '<p class="tiny">附件或不支持的内容请在 Notion 原文查看。</p>' : ''}
+    ${href('https://www.notion.so/' + state.notion.root, '打开知识库')}`
+        : ''
+    }</section>
     ${metrics([
       ['已枚举文件', nfmt(r?.total.enumerated)],
       ['待核材料', nfmt(r?.total.candidates)],
@@ -860,7 +887,7 @@ function syncPanel() {
     ])}
     <div class="panel"><div class="between wrap"><h3>候选材料</h3>${badge('未读取候选正文', 'green')}</div>
     <p class="quiet mt">选择一份有权使用的资料后才提取正文。模型整理需要逐次核对。活动和来源更新记录保留在知识库的「91 本地动态」。</p>
-    ${log?.errors?.length ? '<p class="hint warn mt">' + esc(log.errors.join(' · ')) + '</p>' : ''}
+    ${otherErrors?.length ? '<p class="hint warn mt">' + esc(otherErrors.join(' · ')) + '</p>' : ''}
     <div class="filter gap">${search('file-q', '搜索文件名、文件夹或编号')}${select('category', [['', '全部类别'], ...Object.entries(r?.classes || {}).map(([k, v]) => [k, k + ' · ' + v])])}
       ${btn('scan-ai', 'Codex 归类当前页', 'sparkles', 'ghost compact')}</div>
     <div id="files"></div></div><p class="tiny mt">${esc(state.model.version)}　·　运行期间按配置更新，关闭服务后停止。定时更新不会调用 Codex。</p></div>`;
@@ -908,6 +935,7 @@ function settings() {
   ${desktop ? btn('add-roots', '选择本地文件夹', 'folder-plus', 'outline compact') : ''}
   ${area('本地目录', 'roots', s.roots.join('\n'), nativeInfo?.platform === 'Windows' ? 'D:\\Projects' : '~/Documents/Projects', 4)}
   ${field('间隔分钟 · 5 至 1440', 'interval', s.interval, '', 'number')}
+  <p class="tiny">更新间隔同时适用于已连接的 Notion。文件盘点可独立关闭。</p>
   ${check('运行期间定期盘点文件变化', 'auto-scan', s.autoScan)}
   ${check('记录所选本地 Git 项目中匹配本人署名的提交', 'capture-git', s.captureGit)}
   ${field('Git 署名邮箱 · 多个用逗号分隔', 'authors', '', s.hasAuthor ? '已配置，留空沿用' : '仅在本机匹配')}
@@ -1523,6 +1551,39 @@ async function action(name, id) {
       toast(r.status === 'conflict' ? '检测到手改，另存更新建议' : '岗位对照已保存到知识库');
       return;
     }
+    case 'notion-config': {
+      const n = state.notion;
+      return modal(
+        'Notion 单向备份',
+        '<p class="hint">只读取所选页面及其子页。请在 Notion 开发者门户创建内部连接，授予读取内容权限，并在「Content access」中选择知识库根页面。</p>' +
+          field('知识库根页面链接或 ID', 'notion-page', n.root, 'https://www.notion.so/…') +
+          (n.mac
+            ? '<label class="field">内部连接令牌 · 保存在本机钥匙串<input type="password" id="notion-token" autocomplete="off" spellcheck="false" maxlength="256" placeholder="输入连接令牌"></label>'
+            : '') +
+          '<p class="tiny">' +
+          (n.env
+            ? '已检测到 PKB_NOTION_TOKEN，令牌留空时使用环境变量。'
+            : n.mac
+              ? '也可在启动前设置 PKB_NOTION_TOKEN。'
+              : '请先设置 PKB_NOTION_TOKEN 环境变量并重启服务。') +
+          ' 正文按原文保存在本地，请妥善保管。断开后保留已有备份。</p>',
+        (n.root ? btn('notion-remove', '断开连接', 'unlink', 'ghost compact') : '') +
+          ack('notion-save', '验证并连接'),
+      );
+    }
+    case 'notion-remove':
+    case 'notion-save': {
+      const input = $('#notion-token');
+      const token = input?.value.trim();
+      if (input) input.value = '';
+      await api(
+        'notion-config',
+        name === 'notion-remove' ? { remove: true } : { page: value('notion-page'), token },
+      );
+      dialog.close();
+      toast(name === 'notion-remove' ? '已断开，备份仍保留' : 'Notion 已连接');
+      return refresh();
+    }
     case 'settings':
       return settings();
     case 'settings-save': {
@@ -1547,7 +1608,9 @@ async function action(name, id) {
         toast(
           r.errors.length
             ? '部分来源需核对'
-            : '已更新 · 新增 ' + r.added + ' 份候选，' + r.newActivity + ' 条活动',
+            : r.notion
+              ? 'Notion 已备份 ' + r.notion.pages + ' 页'
+              : '已更新 · 新增 ' + r.added + ' 份候选，' + r.newActivity + ' 条活动',
         );
         await refresh();
       } finally {

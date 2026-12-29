@@ -339,7 +339,7 @@ export function libraryUi(ui) {
             }
             const mark = n.method ? 'book-open' : n.prepared ? 'file-check-2' : 'file-text';
             return `<article class="shelf-row">
-          <div class="note-symbol ${n.method ? 'is-method' : ''}">${ic(mark)}</div>
+          <div class="note-symbol ${n.method ? 'is-method' : ''}">${n.emoji ? esc(n.emoji) : ic(mark)}</div>
           <div class="row-body">
             <div class="note-meta"><span>${esc(sub || '根目录')}</span>${n.prepared ? badge('有选材', 'green') : n.pending ? badge('待核') : ''}</div>
             <h3><button data-action="note" data-id="${esc(n.id)}">${esc(n.title)}</button></h3>

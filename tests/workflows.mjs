@@ -83,6 +83,15 @@ try {
   await go('library');
   resumeFirst();
   await p.waitForSelector('.library-tree');
+  await go('sync');
+  await act('notion-config');
+  assert.match(await p.locator('dialog').innerText(), /Notion 单向备份/);
+  assert.equal(await p.locator('#notion-page').inputValue(), '');
+  if (process.platform === 'darwin')
+    assert.equal(await p.locator('#notion-token').getAttribute('type'), 'password');
+  await dialogClose();
+  await go('library');
+  await p.waitForSelector('.library-tree');
   const root = '09 方法库',
     delivery = root + '/01 软件交付',
     section = delivery + '/版本交付';
