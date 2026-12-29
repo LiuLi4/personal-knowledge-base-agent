@@ -54,6 +54,8 @@ const files = [
     'index.html',
     'mark.svg',
     'styles.css',
+    'theme.css',
+    'workspace.mjs',
   ].map((f) => 'web/' + f),
   ...[
     'main.mjs',

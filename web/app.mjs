@@ -1,3 +1,4 @@
+import { workspaceUi, pageIcon } from '/workspace.mjs';
 import { tagsFor } from '/job-tags.mjs';
 import { openResumeCheck } from '/resume-check.mjs';
 import { libraryUi } from '/library.mjs';
@@ -141,7 +142,7 @@ const ack = (mainAction, label, icon = 'check') =>
 const empty = (title, desc, action = '') =>
   `<div class="empty"><h3>${esc(title)}</h3><p>${esc(desc)}</p>${action}</div>`;
 const titlebar = (title, desc, actions = '') =>
-  `<div class="between pagehead"><div><h1>${esc(title)}</h1><p>${esc(desc)}</p></div><div class="row wrap">${actions}</div></div>`;
+  `<div class="between pagehead"><div class="page-identity"><span class="page-icon" aria-hidden="true">${pageIcon[step.view]}</span><h1>${esc(title)}</h1><p>${esc(desc)}</p></div><div class="row wrap">${actions}</div></div>`;
 const metrics = (arr) =>
   `<div class="metrics">${arr.map(([k, v]) => `<div class="panel"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>`;
 const href = (url, label) =>
@@ -151,12 +152,15 @@ const href = (url, label) =>
 async function refresh(keep = true) {
   await saveSerial;
   const y = keep ? $('.source-scroll')?.scrollTop || 0 : 0;
+  const firstLoad = !state;
   state = await api('state');
+  if (firstLoad && state.notion.root) step.view = 'library';
   dirty = false;
   document.querySelectorAll('[data-view]').forEach((b) => {
     if (b.dataset.view === step.view) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
+  workspace.update();
   if (step.view === 'resume') studio();
   if (step.view === 'library' || step.view === 'ip') shelf(step.view === 'ip');
   if (step.view === 'jobs') jobs();
@@ -533,7 +537,7 @@ async function openNote(id, how = 'open') {
   pendingNote = n;
   const can = !/^(90 |91 |93 |99 )/.test(n.rel) && !['PKB-PROFILE', 'PKB-INDEX'].includes(n.code);
   modal(
-    n.title,
+    (n.emoji ? n.emoji + ' ' : '') + n.title,
     readerBody(n, state.notes) +
       (n.card ? '<p class="hint">本篇已有求职选材。简历工作台中的表述可单独调整。</p>' : ''),
     (noteStack.length ? btn('note-back', '返回上篇', 'arrow-left', 'outline') : '') +
@@ -867,7 +871,7 @@ function syncPanel() {
     state.gitlabEnabled ? 'GitLab 已配置' : 'GitLab 未配置',
   ];
   main.innerHTML = `<div class="page">${titlebar('资料同步', '上次执行 ' + fmt(log?.at) + '　·　' + sources.join('　·　'), (desktop ? btn('gitlab', 'GitLab', 'gitlab') : '') + btn('settings', '来源设置', 'settings-2') + btn('sync', state.syncing ? '更新中…' : '立即更新', 'refresh-cw', 'primary'))}
-    <section class="panel"><div class="between wrap"><h3>Notion 备份</h3>${btn('notion-config', state.notion.root ? '管理连接' : '连接 Notion', 'cloud')}</div>
+    <section class="panel notion-backup"><div class="between wrap"><h3>Notion 备份</h3>${btn('notion-config', state.notion.root ? '管理连接' : '连接 Notion', 'cloud')}</div>
     <p class="quiet mt">${state.notion.root ? '从 Notion 单向备份到本地 Notion 文件夹，每 ' + s.interval + ' 分钟更新。' : '在 Notion 维护原文，本地 Markdown 可用于检索、AI 整理和简历选材。'}</p>
     ${
       state.notion.root
@@ -1033,8 +1037,8 @@ async function action(name, id) {
     }
     case 'help':
       return modal(
-        '个人知识库agent',
-        `<p>开源学习、项目探索和常用软件可以在「知识库 → 日常实践」持续记录。在知识库中打开笔记，提取求职选材，在简历工作台勾选后下载。可点「一页排版」将选材放进一张 A4，或用「简历检查」核对内容和目标岗位。简历的单独编辑不会改动原文。</p>
+        '个人知识库',
+        `<p>按 ⌘ K 或 Ctrl K 搜索本机笔记。在「资料同步」中管理 Notion 连接和备份间隔。</p><p>开源学习、项目探索和常用软件可以在「知识库 → 日常实践」持续记录。在知识库中打开笔记，提取求职选材，在简历工作台勾选后下载。可点「一页排版」将选材放进一张 A4，或用「简历检查」核对内容和目标岗位。简历的单独编辑不会改动原文。</p>
     <p>资料同步先盘点本机目录，再按需选择正文。Codex CLI 仅处理你确认的输入，可能使用联网模型。「公开检索」通过 Agent-Reach 搜索公开资料，核对后再保存。「整理方法」按一份原件一篇笔记保存到方法库。不会自动投递简历或发布作品。</p>
     <div class="hint">${esc(state?.model?.version || '本地服务')} · ${desktop ? '桌面工作台使用本机服务。按快捷键切换工作区或保存 PDF，具体按键见顶部菜单。' : '浏览器仅连接本机服务。请勿分享包含临时密钥的链接。'}</div>`,
       );
@@ -1248,6 +1252,7 @@ async function action(name, id) {
       dialog.close();
       return save();
     }
+    case 'sidebar-note':
     case 'note':
       return openNote(id);
     case 'follow':
@@ -1802,7 +1807,8 @@ const ui = {
   get: () => state,
   openNote,
 };
-const libraryView = libraryUi(ui),
+const workspace = workspaceUi(ui, renderDocument);
+const libraryView = libraryUi(ui, workspace),
   reach = reachUi(ui);
 icons();
 const startup = (async () => {

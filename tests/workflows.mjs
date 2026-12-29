@@ -92,6 +92,23 @@ try {
   await dialogClose();
   await go('library');
   await p.waitForSelector('.library-tree');
+  await p.waitForSelector('#side-library .library-tree');
+  await p.locator('[data-mode=list]').click();
+  assert.equal(await p.locator('.column-heads').isVisible(), false);
+  await p.locator('#collapse').click();
+  await p.waitForSelector('.library-grid .library-tree');
+  await p.locator('#collapse').click();
+  await p.waitForSelector('#side-library .library-tree');
+  await p.locator('[data-mode=table]').click();
+  assert(await p.locator('.column-heads').isVisible());
+  await p.keyboard.press('Control+k');
+  await p.fill('#quick-query', '准备交付材料');
+  await p.keyboard.press('Enter');
+  await p.waitForSelector('dialog .doc-body');
+  assert.match(await p.locator('.dialog-head').innerText(), /准备交付材料/);
+  await dialogClose();
+  await p.waitForSelector('dialog', { state: 'hidden' });
+  console.log('✓ 收起与展开侧栏、表格与列表切换、键盘搜索并打开笔记');
   const root = '09 方法库',
     delivery = root + '/01 软件交付',
     section = delivery + '/版本交付';

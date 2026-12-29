@@ -140,6 +140,7 @@ try {
   if (process.platform === 'darwin')
     assert(edited.includes('擅长查询门店与车辆的路线'), '中文需要能正常搜索和复制');
   await act('style');
+  await capture('resume-style');
   await p.check('#layout input[value=classic]');
   await p.selectOption('#accent', 'blue');
   await act('save-style');
